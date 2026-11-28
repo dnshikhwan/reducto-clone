@@ -8,6 +8,9 @@ from pathlib import Path
 from ingest.checks import check_document
 from ingest.dataset import generate
 from ingest.evaluate import evaluate
+from ingest.invoice.form import process_invoice, unavailable_form
+from ingest.llm import LocalModel, ModelError
+from ingest.models import ParsedDocument
 from ingest.parse import ParseError, parse_file
 
 
@@ -24,15 +27,34 @@ def _make_dataset(args: argparse.Namespace) -> int:
     return 0
 
 
+def _invoice(document: ParsedDocument) -> dict:
+    """The standard form. Without a working model it is `unverified` with the reason."""
+    try:
+        with LocalModel() as model:
+            return process_invoice(document, model.ask)
+    except ModelError as error:
+        print(f"model unavailable: {error}", file=sys.stderr)
+        return unavailable_form(str(error))
+
+
+def _write_json(path: Path, content: dict) -> None:
+    path.write_text(json.dumps(content, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
 def _parse(args: argparse.Namespace) -> int:
     document = parse_file(args.file)
     args.out.mkdir(parents=True, exist_ok=True)
     base = args.out / args.file.stem
-    status, checks = check_document(document, args.type) if args.type else ("unverified", [])
-    output = document.to_dict() | {
-        "status": status, "checks": [[asdict(c) for c in table] for table in checks]}
-    base.with_name(base.name + ".json").write_text(
-        json.dumps(output, indent=2, ensure_ascii=False), encoding="utf-8")
+    status, checks = "unverified", []
+    if args.type == "invoice":
+        form = _invoice(document)
+        _write_json(base.with_name(base.name + ".invoice.json"), form)
+        status, checks = form["status"], [form["checks"]]
+    elif args.type:
+        status, results = check_document(document, args.type)
+        checks = [[asdict(c) for c in table] for table in results]
+    _write_json(base.with_name(base.name + ".json"),
+                document.to_dict() | {"status": status, "checks": checks})
     base.with_name(base.name + ".md").write_text(document.markdown, encoding="utf-8")
     print(f"{args.file.name}: {len(document.tables)} table(s) in {document.seconds:.1f}s, {status}")
     return 0
