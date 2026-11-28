@@ -3,8 +3,9 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
+from typing import Literal
 
-from ingest.models import Table
+from ingest.models import ParsedDocument, Table
 from ingest.numbers import parse_number
 
 
@@ -177,3 +178,18 @@ def _check_column(body, totals: set[int], column: int, tolerance: Decimal) -> li
     if pending:
         report(CheckStatus.UNVERIFIED, None, "rows with no total after them")
     return results
+
+
+DocType = Literal["invoice", "statement"]
+
+
+def check_document(doc: ParsedDocument, doc_type: DocType) -> tuple[str, list[list[CheckResult]]]:
+    """Return the document status and the check results for each table."""
+    check = check_invoice if doc_type == "invoice" else check_statement
+    results = [check(table) for table in doc.tables]
+    statuses = [table_status(r) for r in results]
+    if CheckStatus.FAILED in statuses:
+        return "low_confidence", results  # no fallback exists yet to retry with
+    if CheckStatus.UNVERIFIED in statuses or not statuses:
+        return "unverified", results
+    return "verified", results
