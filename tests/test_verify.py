@@ -445,3 +445,30 @@ def test_an_amount_added_after_the_invoice_total_leaves_its_rows_unconfirmed():
     assert unconfirmed_cells(result) == {(4, 8, 1), (4, 9, 1)}
     assert outcome(result, (4, 7, 1)) == "passed"  # the invoice total has its own check
     assert outcome(result, (4, 9, 1)) == "not checked"
+
+
+@pytest.mark.parametrize("text,status", [("999.00", "low_confidence"),
+                                         ("77O.00", "low_confidence"),
+                                         ("770.00", "verified")])
+def test_a_subtotal_labelled_as_the_heading_is_still_checked(text, status):
+    labels = [LABELS[0], replace(LABELS[1], rows=[*LABELS[1].rows[:4], "column_header"]),
+              *LABELS[2:]]
+    result = verify_invoice(edit(TABLES, 1, 4, 6, text), labels)
+    assert result.status == status
+    assert any((1, 4, 6) in cells(check) for check in result.checks)
+
+
+def test_a_badly_read_figure_in_a_column_no_check_reads_is_unconfirmed():
+    header = [*HEADER, "With tax"]
+    rows = [[*SIMPLE[0], "1O8.00"], *[[*row, ""] for row in SIMPLE[1:]]]
+    result = one_table(*rows, header=header, meanings=[*MEANINGS, "empty"])
+    assert result.status == "unverified"
+    assert unconfirmed_cells(result) == {(0, 1, 5)}
+
+
+def test_a_badly_read_figure_in_the_first_tax_summary_row_is_not_passed_over():
+    # no heading row, and the first row's rate was read badly
+    rows = [["ZR", "Zero rated", "O.00", "0.O%", "0.00"], *TABLES[3].rows[1:]]
+    result = verify_invoice(with_rows(TABLES, 3, rows), LABELS)
+    assert result.status != "verified"
+    assert {(3, 0, 3), (3, 0, 4)} <= unconfirmed_cells(result)

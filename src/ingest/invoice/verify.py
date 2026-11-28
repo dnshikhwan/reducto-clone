@@ -11,8 +11,8 @@ from itertools import combinations
 
 from ingest.checks import CheckResult, CheckStatus, table_status
 from ingest.invoice.items import (
-    _DAMAGED, _TRAILING, Item, Items, _at, _collapsed, _has_digit, _is_heading, _percent,
-    _quantity, read_items)
+    _DAMAGED, _TRAILING, Item, Items, _at, _collapsed, _has_digit, _is_figure, _is_heading,
+    _percent, read_items)
 from ingest.invoice.labels import TableLabel
 from ingest.invoice.totals import Totals, find_totals
 from ingest.models import Source, Table, source_of
@@ -464,10 +464,6 @@ def _text(tables: list[Table], source: Source) -> str:
 
 def _is_rate(text: str) -> bool:
     return text.endswith("%") and _percent(text) is not None
-
-
-def _is_figure(text: str) -> bool:
-    return _has_digit(text) and (_quantity(text)[0] is not None or _is_rate(text))
 
 
 def _money(value: Decimal) -> Decimal:
