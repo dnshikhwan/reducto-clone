@@ -30,7 +30,7 @@ file → Docling (text, tables, layout) → arithmetic checks → JSON + Markdow
 ### What is checked
 
 - **Invoices** (`--type invoice`, tolerance 0.05): line amounts add up to the subtotal, and the subtotal plus tax, service charge and rounding, less discount, equals the grand total.
-- **Financial statements** (`--type statement`, tolerance 2 units in the report's own scale): the rows in each value column add up to the stated subtotals and totals.
+- **Financial statements** (`--type statement`, tolerance 2 units in the report's own scale): the rows in each column of numbers add up to the stated subtotals and totals (note and quantity columns are skipped). A total may add up rows, all earlier subtotals, or only the latest ones, as "Total liabilities" does.
 
 English and Malay total labels are recognised (for example `Jumlah`, `Jumlah Kecil`, `Diskaun`, `Cukai`). Numbers such as `(1,234)`, `RM 99.00` and `-` for nil are understood.
 
