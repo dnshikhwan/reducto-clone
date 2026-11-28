@@ -103,8 +103,15 @@ def _groups(tables: list[Table], labels: list[TableLabel]) -> list[_Group]:
 
 def _is_heading(cells: list[str], kind: str) -> bool:
     """The model's `column_header` is not believed for a row that would be lost by it:
-    one holding figures, or one cell spanning the table."""
-    return kind == "column_header" and not _collapsed(cells) and not _holds_figures(cells)
+    one holding a figure, or one cell spanning the table."""
+    return kind == "column_header" and not _collapsed(cells) and not any(map(_is_figure, cells))
+
+
+def _is_figure(text: str) -> bool:
+    """A number, percentage or quantity, or what looks like one read badly."""
+    return _has_digit(text) and (
+        _quantity(text)[0] is not None or _percent(text) is not None
+        or bool(_DAMAGED.fullmatch(re.sub(r"^RM\s*", "", text.strip()))))
 
 
 def _holds_figures(cells: list[str]) -> bool:

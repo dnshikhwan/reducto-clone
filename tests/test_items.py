@@ -268,3 +268,14 @@ def test_a_total_quantity_under_a_label_spread_over_the_price_is_not_an_item():
     got = simple(["1", "Bolt", "2", "30.00", "60.00"], ["", "Total", "2", "Total", "60.00"],
                  kinds=["item", "other"])
     assert len(got.items) == 1 and [value for _, value in got.trailing] == [D("60.00")]
+
+
+@pytest.mark.parametrize("text", ["999.00", "77O.00", "RM 77O.00"])
+def test_a_row_with_one_figure_labelled_as_the_heading_is_not_lost(text):
+    rows = [list(row) for row in TABLES[1].rows]
+    rows[4][6] = text
+    labels = replace(LABELS[1], rows=[*LABELS[1].rows[:4], "column_header"])
+    got = read_items([TABLES[0], replace(TABLES[1], rows=rows)], [LABELS[0], labels])
+    read = [s.stated for s in got.subtotals] + [value for _, value in got.trailing]
+    assert len(read) == 2
+    assert got.unreadable == [] if text == "999.00" else got.unreadable[0][:2] == (1, 4)
