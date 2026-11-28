@@ -12,6 +12,8 @@
 
 ## Start gate
 
+**Approved by the owner.** Build it in one session, doing the tasks in order, with one review at the end. Keep everything local; do not push unless the owner asks.
+
 **Do not start until issue #25 is merged.** Branch from the latest `origin/main`. This plan was written when only #20 and #21 were merged; Task 1 reconciles it with the code. Where merged code already does something here, use it and do not build it twice.
 
 ## Global Constraints
