@@ -1,0 +1,118 @@
+"""Arithmetic checks that find wrong or missing numbers without knowing the answers."""
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from enum import Enum
+
+from ingest.models import Table
+from ingest.numbers import parse_number
+
+
+class CheckStatus(str, Enum):
+    PASSED = "passed"
+    FAILED = "failed"
+    UNVERIFIED = "unverified"
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    rule: str
+    status: CheckStatus
+    column: int | None
+    row: int | None
+    detail: str
+
+
+def table_status(results: list[CheckResult]) -> CheckStatus:
+    statuses = {result.status for result in results}
+    if CheckStatus.FAILED in statuses:
+        return CheckStatus.FAILED
+    if CheckStatus.UNVERIFIED in statuses or not statuses:
+        return CheckStatus.UNVERIFIED
+    return CheckStatus.PASSED
+
+
+_TOTAL = re.compile(r"(grand\s+total|sub-?total|total|jumlah)\b", re.IGNORECASE)
+_VALUE_HEADING = re.compile(r"20\d\d|\b(amount|jumlah|total)\b", re.IGNORECASE)
+_OTHER_HEADING = re.compile(r"\b(note|nota|no|qty|kuantiti|unit price|harga)\b", re.IGNORECASE)
+_YEAR = re.compile(r"(19|20)\d\d")
+
+
+def _cell(row: list[str], column: int) -> str:
+    return row[column].strip() if column < len(row) else ""
+
+
+def _label(row: list[str]) -> str:
+    return next((cell.strip() for cell in row if re.search(r"[A-Za-z]", cell)), "")
+
+
+def _is_value(text: str) -> bool:
+    return parse_number(text) is not None and not _YEAR.fullmatch(text.strip())
+
+
+def check_statement(table: Table, tolerance: Decimal = Decimal("2")) -> list[CheckResult]:
+    """Check that the rows of each value column add up to the stated totals."""
+    rows = table.rows
+    if not rows:
+        return []
+    width = max(map(len, rows))
+    candidates = [c for c in range(width) if not _OTHER_HEADING.search(_cell(rows[0], c))]
+    start = 0
+    while start < len(rows) and not any(_is_value(_cell(rows[start], c)) for c in candidates):
+        start += 1
+    body = list(enumerate(rows))[start:]
+    totals = {i for i, row in body if _TOTAL.match(_label(row))}
+
+    results = [
+        CheckResult("unlabelled_row", CheckStatus.UNVERIFIED, None, i,
+                    "row has no label, so it may be a total that was lost")
+        for i, row in body if not _label(row)]
+    for column in candidates:
+        heading = " ".join(_cell(row, column) for row in rows[:start])
+        if _OTHER_HEADING.search(heading):
+            continue
+        if _VALUE_HEADING.search(heading) or any(
+                parse_number(_cell(rows[i], column)) is not None for i in totals):
+            results += _check_column(body, totals, column, tolerance)
+    return results
+
+
+def _check_column(body, totals: set[int], column: int, tolerance: Decimal) -> list[CheckResult]:
+    results: list[CheckResult] = []
+    pending: list[Decimal] = []
+    subtotals: list[Decimal] = []
+
+    def report(status: CheckStatus, row: int | None, detail: str):
+        results.append(CheckResult("column_total", status, column, row, detail))
+
+    for index, row in body:
+        text = _cell(row, column)
+        value = parse_number(text)
+        if value is None and text:
+            report(CheckStatus.FAILED, index, f"unreadable value {text!r}")
+        if index not in totals:
+            if value is not None:
+                pending.append(value)
+            continue
+        if value is None:
+            report(CheckStatus.UNVERIFIED, index, "total is missing")
+            subtotals.append(sum(pending, Decimal(0)))
+            pending = []
+            continue
+        added = sum(pending, Decimal(0))
+        grand = sum(subtotals, Decimal(0)) + added
+        # a stated total with nothing to add must still be compared (lost column)
+        if (pending or not subtotals) and abs(added - value) <= tolerance:
+            report(CheckStatus.PASSED, index, f"rows add up to {value}")
+            subtotals.append(value)
+        elif subtotals and abs(grand - value) <= tolerance:
+            report(CheckStatus.PASSED, index, f"subtotals add up to {value}")
+            subtotals = [value]
+        else:
+            expected = added if pending or not subtotals else grand
+            report(CheckStatus.FAILED, index, f"stated {value}, rows add up to {expected}")
+            subtotals.append(value)
+        pending = []
+    if pending:
+        report(CheckStatus.UNVERIFIED, None, "rows with no total after them")
+    return results
