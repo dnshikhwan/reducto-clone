@@ -3,3 +3,6 @@ __pycache__/
 data/
 out/
 .superpowers/
+node_modules/
+.next/
+web/out/

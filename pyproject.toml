@@ -8,13 +8,19 @@ dependencies = [
     "reportlab",
     "pypdfium2",
     "pillow",
+    "fastapi>=0.165.0",
+    "uvicorn>=0.55.0",
+    "python-multipart>=0.0.34",
 ]
 
 [project.scripts]
 ingest = "ingest.cli:main"
 
 [dependency-groups]
-dev = ["pytest"]
+dev = [
+    "httpx>=0.29.0",
+    "pytest",
+]
 
 [build-system]
 requires = ["hatchling"]

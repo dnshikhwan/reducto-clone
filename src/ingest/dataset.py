@@ -104,5 +104,8 @@ def generate(out_dir: Path, seeds: tuple[int, ...] = (1, 2, 3)) -> Path:
                 cases.append({"id": path.stem, "file": path.name, "doc_type": doc_type,
                               "variant": variant, "tables": [rows]})
     truth = out_dir / "truth.json"
-    truth.write_text(json.dumps({"cases": cases}, indent=1, ensure_ascii=False), encoding="utf-8")
+    truth.write_text(
+        json.dumps({"generated": True, "cases": cases}, indent=1, ensure_ascii=False),
+        encoding="utf-8",
+    )
     return truth

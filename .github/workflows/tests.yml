@@ -37,3 +37,14 @@ jobs:
       - run: uv run --no-sync pytest -m "not slow" --durations=5
         env:
           HF_HUB_OFFLINE: "1"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci && npm test && npm run build
+        working-directory: web
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"

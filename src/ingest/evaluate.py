@@ -90,4 +90,9 @@ def evaluate(dataset_dir: Path, parser: Callable[[Path], ParsedDocument] = parse
     summary["by_variant"] = {
         variant: _summarise([c for c in results if c["variant"] == variant])
         for variant in sorted({c["variant"] for c in results})}
-    return {"cases": results, "summary": summary}
+    return {
+        "dataset": dataset_dir.name,
+        "generated": bool(truth.get("generated", False)),
+        "cases": results,
+        "summary": summary,
+    }

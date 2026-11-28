@@ -7,7 +7,9 @@ from ingest.numbers import parse_number
 
 
 def cases_for(tmp_path):
-    return json.loads(generate(tmp_path, seeds=(1,)).read_text(encoding="utf-8"))["cases"]
+    data = json.loads(generate(tmp_path, seeds=(1,)).read_text(encoding="utf-8"))
+    assert data["generated"] is True
+    return data["cases"]
 
 
 def test_generates_all_cases(tmp_path):
