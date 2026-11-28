@@ -208,12 +208,16 @@ def _is_item(cells: list[str], kind: str, where: dict[str, int]) -> bool:
     quantity = _quantity(_at(cells, where.get("quantity")))[0]
     price = parse_number(_at(cells, where.get("unit_price")))
     net = parse_number(_at(cells, where.get("net_amount")))
-    if sum(value is not None for value in (quantity, price, net)) >= 2:
-        return True  # one of the three may have been read badly
+    parsed = sum(value is not None for value in (quantity, price, net))
     # Only digits count: a subtotal's title may be repeated across the quantity and price.
     filled = sum(_has_digit(_at(cells, where.get(m)))
                  for m in ("quantity", "unit_price", "net_amount"))
-    return kind == "item" and (filled >= 2 or _has_digit(_at(cells, where.get("line_number"))))
+    numbered = _has_digit(_at(cells, where.get("line_number")))
+    # With two figures, the third must have been read badly, or the line be numbered:
+    # a totals row can hold a total quantity and an amount.
+    if parsed == 3 or (parsed == 2 and (filled == 3 or numbered)):
+        return True
+    return kind == "item" and (filled >= 2 or numbered)
 
 
 def _item(tables, t: int, r: int, cells: list[str], where: dict[str, int],

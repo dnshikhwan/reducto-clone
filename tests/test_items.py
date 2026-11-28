@@ -1,6 +1,8 @@
 from dataclasses import replace
 from decimal import Decimal as D
 
+import pytest
+
 from invoice_fixture import LABELS, TABLES
 
 from ingest.invoice.items import read_items
@@ -252,3 +254,17 @@ def test_a_spanning_row_labelled_as_the_heading_is_still_read():
                  kinds=["column_header", "item", "column_header"])
     assert got.items[0].section == "PARTS"
     assert [s.stated for s in got.subtotals] == [D("10.00")]
+
+
+@pytest.mark.parametrize("kind", ["section_subtotal", "other"])
+def test_a_total_row_with_a_total_quantity_is_not_an_item(kind):
+    got = simple(["1", "Bolt", "2", "30.00", "60.00"], ["2", "Nut", "5", "8.00", "40.00"],
+                 ["", "Total", "7", "", "100.00"], kinds=["item", "item", kind])
+    assert len(got.items) == 2
+    assert got.trailing == [("Total", D("100.00"))]
+
+
+def test_a_total_quantity_under_a_label_spread_over_the_price_is_not_an_item():
+    got = simple(["1", "Bolt", "2", "30.00", "60.00"], ["", "Total", "2", "Total", "60.00"],
+                 kinds=["item", "other"])
+    assert len(got.items) == 1 and [value for _, value in got.trailing] == [D("60.00")]
