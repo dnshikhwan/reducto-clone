@@ -133,8 +133,9 @@ def check_statement(table: Table, tolerance: Decimal = Decimal("2")) -> list[Che
         heading = " ".join(_cell(row, column) for row in rows[:start])
         if _OTHER_HEADING.search(heading):
             continue
+        # any column holding numbers is checked, so a lost total cannot skip it
         if _VALUE_HEADING.search(heading) or any(
-                parse_number(_cell(rows[i], column)) is not None for i in totals):
+                parse_number(_cell(row, column)) is not None for _, row in body):
             results += _check_column(body, totals, column, tolerance)
     return results
 
@@ -162,16 +163,18 @@ def _check_column(body, totals: set[int], column: int, tolerance: Decimal) -> li
             pending = []
             continue
         added = sum(pending, Decimal(0))
-        grand = sum(subtotals, Decimal(0)) + added
+        # a grand total may cover only the latest subtotals ("Total liabilities")
+        start = next((k for k in range(len(subtotals))
+                      if abs(sum(subtotals[k:], added) - value) <= tolerance), None)
         # a stated total with nothing to add must still be compared (lost column)
         if (pending or not subtotals) and abs(added - value) <= tolerance:
             report(CheckStatus.PASSED, index, f"rows add up to {value}")
             subtotals.append(value)
-        elif subtotals and abs(grand - value) <= tolerance:
+        elif start is not None:
             report(CheckStatus.PASSED, index, f"subtotals add up to {value}")
-            subtotals = [value]
+            subtotals[start:] = [value]
         else:
-            expected = added if pending or not subtotals else grand
+            expected = added if pending or not subtotals else sum(subtotals, added)
             report(CheckStatus.FAILED, index, f"stated {value}, rows add up to {expected}")
             subtotals.append(value)
         pending = []
