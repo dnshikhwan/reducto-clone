@@ -1,5 +1,5 @@
 """Our own document types, so nothing downstream depends on Docling."""
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass(frozen=True)
@@ -10,6 +10,14 @@ class Box:
     right: float
     bottom: float
     origin: str
+
+
+@dataclass(frozen=True)
+class TextBlock:
+    """A block of ordinary page text with its position."""
+    text: str
+    page: int = 1
+    bbox: Box | None = None
 
 
 @dataclass(frozen=True)
@@ -46,6 +54,8 @@ class ParsedDocument:
     page_count: int
     page_grades: dict[int, str]
     seconds: float
+    page_sizes: dict[int, tuple[float, float]] = field(default_factory=dict)
+    texts: list[TextBlock] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)

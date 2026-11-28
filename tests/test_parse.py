@@ -40,6 +40,11 @@ def test_parses_table(simple_pdf):
     assert doc.page_count == 1
     assert doc.tables[0].rows[-1] == ["Total", "30.00"]
     assert "Toner" in doc.markdown
+    assert set(doc.page_sizes) == {1}
+    width, height = doc.page_sizes[1]
+    assert width > 0 and height > 0
+    assert isinstance(doc.texts, list)
+    assert all(t.page == 1 and isinstance(t.bbox, Box) for t in doc.texts if t.bbox is not None)
 
 
 def test_corrupt_pdf_raises_parse_error(tmp_path):

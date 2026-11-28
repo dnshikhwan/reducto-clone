@@ -176,7 +176,10 @@ def _read_tax_summary(tables: list[Table], t: int,
             values[name] = None if column is None else parse(_at(grid[r], column))
             if values[name] is not None:
                 sources[name] = source_of(tables, t, r, column)
-        rows.append(TaxRow("" if code is None else _at(grid[r], code), **values, sources=sources))
+        code_text = "" if code is None else _at(grid[r], code)
+        if code is not None and code_text:
+            sources["code"] = source_of(tables, t, r, code)
+        rows.append(TaxRow(code_text, **values, sources=sources))
 
     unreadable = [
         source_of(tables, t, r, c)
@@ -394,7 +397,9 @@ def _collect_figures(record: _Record, items: Items, tax_summary: list[TaxRow],
         if subtotal.stated is not None:
             record.figures[subtotal.stated_source] = None
     for row in tax_summary:
-        record.figures.update(dict.fromkeys(row.sources.values()))
+        for name in ("taxable", "rate", "tax"):
+            if name in row.sources:
+                record.figures[row.sources[name]] = None
     for (_, value), source in zip(rows, row_sources):
         if value is not None:
             record.figures[source] = None

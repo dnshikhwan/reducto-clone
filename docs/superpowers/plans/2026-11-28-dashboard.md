@@ -57,6 +57,31 @@ web/                                 Next.js app: upload and list, job, accuracy
 tests/web/                           pytest
 ```
 
+## Merged interfaces
+
+Compared against `origin/main` after issues #22–#25 merged:
+
+- **Standard form keys (`src/ingest/invoice/form.py`):**
+  - `document`: `{invoice_number, invoice_date, due_date, currency, po_number, vendor, customer}`
+  - `line_items`: `[{line, sku, description, section, qty, uom, unit_price, discount_pct, net_amount, tax_code, tax_amount}]`
+  - `totals`: `{gross, discounts, net_total, total_tax, rounding, invoice_total, deposit, balance_due}`
+  - `charges`: `[{label, amount}]`
+  - `tax_summary`: `[{code, taxable, rate, tax}]`
+  - `section_subtotals`: `[{stated, items}]`
+  - `status`: `"verified" | "unverified" | "low_confidence"`
+  - `checks`: `[{rule, status, column, row, detail, table, figures}]`
+  - `unconfirmed`: `[str]`
+  - `unconfirmed_sources`: `[{page, table, row, column, bbox}]`
+  - `sources`: `{value_id: {page, table, row, column, bbox}}` — already populated by `standard_form` for `document.<field>` (table details), `line_items.<i>.<field>`, `section_subtotals.<i>.stated`, `totals.<field>`, `charges.<i>.amount`, and `tax_summary.<i>.<field>`. `document.vendor` and `document.customer` are not in `sources` because they come from page text.
+  - `notes`: `[str]`
+- **Check cells and unconfirmed cells:**
+  - Each check in `form["checks"]` carries `figures` (list of `Source` dicts with `page`, `table`, `row`, `column`, `bbox`) and the stated cell in `(check["table"], check["row"], check["column"])` when all three are not `None`.
+  - Unconfirmed cells are in `form["unconfirmed_sources"]` as `Source` dicts (`(s["table"], s["row"], s["column"])`).
+- **Check rule names emitted by the invoice pipeline:**
+  - `unreadable`, `line_net`, `line_tax`, `section_subtotal`, `line_numbers`, `tax_taxable`, `tax_rate`, `blank_total`, `net_total`, `gross`, `invoice_total`, `balance_due`, `tax_total` (plus `model` in `unavailable_form`).
+- **`ModelError` propagation:**
+  - `process_invoice(doc, ask)` lets `ModelError` propagate to the caller without catching it.
+
 ---
 
 ### Task 1: Reconcile with the merged pipeline and define `Facts`
