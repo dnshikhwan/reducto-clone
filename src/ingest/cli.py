@@ -27,6 +27,12 @@ def _make_dataset(args: argparse.Namespace) -> int:
     return 0
 
 
+def _serve(args: argparse.Namespace) -> int:
+    from ingest.web.serve import serve
+
+    return serve(port=args.port, reports=args.reports, dev_origin=args.dev_origin)
+
+
 def _invoice(document: ParsedDocument) -> dict:
     """The standard form. Without a working model it is `unverified` with the reason."""
     try:
@@ -76,6 +82,11 @@ def main(argv: list[str] | None = None) -> int:
     measure.add_argument("directory", type=Path)
     measure.add_argument("--out", type=Path, required=True)
     measure.set_defaults(run=_evaluate)
+    web = commands.add_parser("serve", help="run the local web dashboard on 127.0.0.1")
+    web.add_argument("--port", type=int, default=8000)
+    web.add_argument("--reports", type=Path, default=Path("out"))
+    web.add_argument("--dev-origin", type=str, default=None)
+    web.set_defaults(run=_serve)
     args = parser.parse_args(argv)
     try:
         return args.run(args)
