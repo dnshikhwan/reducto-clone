@@ -26,4 +26,7 @@ packages = ["src/ingest"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
-markers = ["slow: runs Docling or the local model"]
+addopts = "--strict-markers"
+markers = [
+    "slow: needs real models (Docling weights, or llama-server with local model files and a GPU); not run in CI",
+]

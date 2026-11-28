@@ -49,7 +49,7 @@ English and Malay total labels are recognised (for example `Jumlah`, `Jumlah Kec
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.12 (3.13 and later are not supported; uv can install 3.12 for you)
-- Developed and tested on Windows 11. Other systems have not been tested.
+- Developed and tested on Windows 11. On Linux only the tests that need no models are run (in CI).
 - No GPU needed for what is built today: Docling runs on the CPU. The target GPU for the future vision model is a GTX 1060 6 GB.
 
 ## Install
@@ -107,8 +107,12 @@ for table in checks:
 
 ```sh
 uv run pytest                 # all tests
-uv run pytest -m "not slow"   # skip the test that runs the Docling models
+uv run pytest -m "not slow"   # what CI runs: no models, GPU or network needed
 ```
+
+Mark a test `@pytest.mark.slow` if it needs real models: Docling weights (downloaded on first use), or `llama-server` with the local model files and an NVIDIA GPU (see [Local vision model](#local-vision-model)). Without the models these tests download them or fail; they are not skipped. A misspelled marker is an error.
+
+[GitHub Actions](.github/workflows/tests.yml) runs the tests that are not `slow` on every pull request and on pushes to `main`, on Ubuntu with Python 3.12.
 
 ## Measuring accuracy
 
