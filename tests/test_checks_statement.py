@@ -101,3 +101,27 @@ def test_known_limit_drop_within_tolerance_passes():
 def test_table_without_results_is_unverified():
     assert status(Table([["Name", "Address"], ["a", "b"]])) is CheckStatus.UNVERIFIED
     assert status(Table([])) is CheckStatus.UNVERIFIED
+
+
+BALANCE_SHEET = Table([
+    ["", "2025"],
+    ["Plant", "60"], ["Total non-current assets", "60"],
+    ["Cash", "40"], ["Total current assets", "40"],
+    ["Total assets", "100"],
+    ["Share capital", "30"], ["Total equity", "30"],
+    ["Loans", "50"], ["Total non-current liabilities", "50"],
+    ["Payables", "20"], ["Total current liabilities", "20"],
+    ["Total liabilities", "70"],
+    ["Total equity and liabilities", "100"],
+])
+
+
+def test_full_balance_sheet_with_two_grand_totals_passes():
+    assert status(BALANCE_SHEET) is CheckStatus.PASSED
+    assert status(edit(BALANCE_SHEET, 10, 1, "")) is CheckStatus.FAILED
+    assert status(edit(BALANCE_SHEET, 13, 1, "90")) is CheckStatus.FAILED
+
+
+def test_numeric_column_with_lost_total_and_unknown_heading_is_not_passed():
+    t = Table([["", "Group", "Company"], ["a", "10", "5"], ["b", "20", "5"], ["Total", "30", ""]])
+    assert status(t) is CheckStatus.UNVERIFIED
