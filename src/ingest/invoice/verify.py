@@ -23,6 +23,8 @@ _TOLERANCE = Decimal("0.05")  # for sums
 _CENT = Decimal("0.01")
 _MAX_CHARGES = 6  # more than this are not tried in subsets
 _LINE_NUMBER = re.compile(r"(\d+)\.?")
+# a word that is an amount of money, even one read badly; not a date such as 01.01.2030
+_AMOUNT = re.compile(r"(?<!\S)(?:RM)?\(?-?\d[\dOolI,]*\.[\dOo]{2}\)?(?!\S)")
 _ITEM_FIGURES = ("qty", "unit_price", "discount_pct", "net_amount", "tax_amount")
 _ITEM_TEXTS = ("line", "sku", "description", "section", "uom", "tax_code")
 _TEXT_COLUMNS = ("description", "product_code", "unit_of_measure", "tax_code", "line_number")
@@ -413,9 +415,16 @@ def _collect_unread_figures(record: _Record, tables: list[Table], labels: list[T
             continue
         for r, cells in enumerate(_grid(table)):
             kind = label.rows[r] if r < len(label.rows) else "other"
-            if label.role == "tax_summary" and _collapsed(cells) and _spanning_total(cells[0]):
-                record.figures[source_of(tables, t, r, 0)] = None
-            if _collapsed(cells) or (label.role == "line_items" and _is_heading(cells, kind)):
+            if _collapsed(cells):
+                # one cell across the row: only the figure at its end can have been read
+                source = source_of(tables, t, r, 0)
+                unread = len(_AMOUNT.findall(cells[0])) > (source in taken)
+                # a tax summary has no use for such a row, so any figure in it is unread
+                if unread or (label.role == "tax_summary" and _spanning_total(cells[0])):
+                    record.figures[source] = None
+                    record.confirmed.discard(source)
+                continue
+            if label.role == "line_items" and _is_heading(cells, kind):
                 continue
             # a figure repeated along a row that is not an item is one spanning cell
             spans = label.role != "tax_summary" and (t, r) not in item_rows
