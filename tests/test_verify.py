@@ -432,3 +432,16 @@ def test_an_extra_tax_summary_figure_equal_to_a_read_one_is_unconfirmed():
     result = verify_invoice(with_rows(TABLES, 3, rows), LABELS)
     assert result.status != "verified"
     assert (3, 3, 5) in unconfirmed_cells(result)
+
+
+def test_an_amount_added_after_the_invoice_total_leaves_its_rows_unconfirmed():
+    # a late fee of 5.00 is not a deposit, so the balance rows prove nothing
+    tables = edit(edit(TABLES, 4, 8, 1, "5.00"), 4, 9, 1, "1,240.02")
+    result = verify_invoice(tables, LABELS)
+    assert result.status == "unverified"
+    [check] = checks_of(result, "balance_due")
+    assert check.status is CheckStatus.UNVERIFIED
+    assert cells(check) == {(4, 7, 1), (4, 8, 1), (4, 9, 1)}
+    assert unconfirmed_cells(result) == {(4, 8, 1), (4, 9, 1)}
+    assert outcome(result, (4, 7, 1)) == "passed"  # the invoice total has its own check
+    assert outcome(result, (4, 9, 1)) == "not checked"
