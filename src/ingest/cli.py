@@ -4,7 +4,13 @@ import json
 import sys
 from pathlib import Path
 
+from ingest.dataset import generate
 from ingest.parse import ParseError, parse_file
+
+
+def _make_dataset(args: argparse.Namespace) -> int:
+    print(generate(args.directory))
+    return 0
 
 
 def _parse(args: argparse.Namespace) -> int:
@@ -25,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
     parse.add_argument("file", type=Path)
     parse.add_argument("--out", type=Path, required=True)
     parse.set_defaults(run=_parse)
+    dataset = commands.add_parser("make-dataset", help="generate test documents with answers")
+    dataset.add_argument("directory", type=Path)
+    dataset.set_defaults(run=_make_dataset)
     args = parser.parse_args(argv)
     try:
         return args.run(args)
