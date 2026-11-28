@@ -14,6 +14,10 @@ _LINE_TOLERANCE = Decimal("0.01")
 _FIGURES = ("quantity", "unit_price", "discount_percent", "net_amount")
 _NUMERIC = (*_FIGURES, "tax_amount", "line_number")
 _QUANTITY = re.compile(r"(.*?\d\)?)\s*([A-Za-z][A-Za-z.]*)?")  # "2", "2 unit", "(1) pcs"
+# In a quantity column the unit may also be compound, such as "man-day" or "sq. m", or have
+# wrapped inside its cell ("man-d ay"). A space must set it off, and it is kept short, so
+# that a misread digit or a sentence after a number is not taken for a unit.
+_COMPOUND_UNIT = re.compile(r"(.*?\d\)?)\s+([A-Za-z][A-Za-z./ -]{0,11})")
 # A spanning row ending in a figure, and one ending in a figure that was read badly.
 _TRAILING = re.compile(r"(?:^|\s)((?:RM\s*)?(?:\(\d[\d,]*(?:\.\d+)?\)|-?\d[\d,]*(?:\.\d+)?))$")
 _DAMAGED = re.compile(r"(?:^|\s)(\S*\d\S*\.\S\S\)?)$")
@@ -69,7 +73,7 @@ class _Figure:
 class _Group:
     """Item tables with the same columns, such as one list running over two pages."""
     width: int
-    heading: list[str] | None
+    heading: str | None
     tables: list[int]
 
 
@@ -110,13 +114,13 @@ def _is_heading(cells: list[str], kind: str) -> bool:
 def _is_figure(text: str) -> bool:
     """A number, percentage or quantity, or what looks like one read badly."""
     return _has_digit(text) and (
-        _quantity(text)[0] is not None or _percent(text) is not None
+        _quantity(text, compound=False)[0] is not None or _percent(text) is not None
         or bool(_DAMAGED.fullmatch(re.sub(r"^RM\s*", "", text.strip()))))
 
 
 def _holds_figures(cells: list[str]) -> bool:
     """Whether at least two different cells are numbers."""
-    return len({cell.strip() for cell in cells if _quantity(cell)[0] is not None
+    return len({cell.strip() for cell in cells if _quantity(cell, compound=False)[0] is not None
                 or _percent(cell) is not None}) >= 2
 
 
@@ -382,8 +386,11 @@ def _use_longest_text(columns: dict[int, str], where: dict[str, int], rows: list
                      f"using column {chosen}")
 
 
-def _quantity(text: str) -> tuple[Decimal | None, str | None]:
+def _quantity(text: str, compound: bool = True) -> tuple[Decimal | None, str | None]:
+    """The number and unit of a cell. `compound` is off where the cell may be any text."""
     match = _QUANTITY.fullmatch(text.strip())
+    if not match and compound:
+        match = _COMPOUND_UNIT.fullmatch(text.strip())
     if not match:
         return parse_number(text), None
     return parse_number(match.group(1)), match.group(2)
@@ -406,5 +413,6 @@ def _has_digit(text: str) -> bool:
     return any(ch.isdigit() for ch in text)
 
 
-def _squash(cells: list[str]) -> list[str]:
-    return [" ".join(cell.split()) for cell in cells]
+def _squash(cells: list[str]) -> str:
+    """The words of a row, so headings still match when two neighbouring cells were merged."""
+    return " ".join(" ".join(cells).split())
