@@ -1,4 +1,5 @@
 """Run Docling and convert its result into our own types."""
+import tempfile
 import time
 from pathlib import Path
 
@@ -6,6 +7,7 @@ from docling.datamodel.accelerator_options import AcceleratorDevice, Accelerator
 from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
+from PIL import Image, ImageOps
 
 from ingest.models import Box, ParsedDocument, Table, TextBlock
 
@@ -50,12 +52,40 @@ def _table(item) -> Table:
     return Table(rows, item.prov[0].page_no, (box.l, box.t, box.r, box.b), boxes)
 
 
+def _upright_image_copy(path: Path) -> Path | None:
+    """If `path` is an image with an EXIF orientation tag, write an upright temporary copy."""
+    try:
+        header = path.read_bytes()[:8]
+    except OSError:
+        return None
+    if header.startswith(b"%PDF-"):
+        return None
+    try:
+        with Image.open(path) as img:
+            orientation = img.getexif().get(0x0112, 1)
+            if orientation in (None, 1):
+                return None
+            upright = ImageOps.exif_transpose(img)
+            tmp = tempfile.NamedTemporaryFile(suffix=path.suffix or ".png", delete=False)
+            tmp_path = Path(tmp.name)
+            tmp.close()
+            upright.save(tmp_path)
+            return tmp_path
+    except Exception:
+        return None
+
+
 def parse_file(path: Path, converter: DocumentConverter | None = None) -> ParsedDocument:
     started = time.perf_counter()
+    upright_tmp = _upright_image_copy(path)
+    target = upright_tmp or path
     try:
-        result = (converter or build_converter()).convert(path)
+        result = (converter or build_converter()).convert(target)
     except Exception as error:  # Docling raises many types for bad input
         raise ParseError(f"{path.name}: could not be parsed ({error})") from error
+    finally:
+        if upright_tmp is not None:
+            upright_tmp.unlink(missing_ok=True)
     document = result.document
     page_sizes = {
         n: (float(page.size.width), float(page.size.height))
