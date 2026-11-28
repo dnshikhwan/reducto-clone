@@ -3,10 +3,39 @@ from dataclasses import asdict, dataclass
 
 
 @dataclass(frozen=True)
+class Box:
+    """A box on a page. `origin` says which corner of the page the numbers count from."""
+    left: float
+    top: float
+    right: float
+    bottom: float
+    origin: str
+
+
+@dataclass(frozen=True)
 class Table:
     rows: list[list[str]]
     page: int = 1
     bbox: tuple[float, float, float, float] | None = None
+    cell_boxes: list[list[Box | None]] | None = None  # same shape as rows
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where a value was copied from. `table`, `row` and `column` count from 0."""
+    page: int
+    table: int
+    row: int
+    column: int
+    bbox: Box | None = None  # None when no box is known for the cell
+
+
+def source_of(tables: list[Table], table: int, row: int, column: int) -> Source:
+    boxes = tables[table].cell_boxes
+    box = None
+    if boxes and row < len(boxes) and column < len(boxes[row]):
+        box = boxes[row][column]
+    return Source(tables[table].page, table, row, column, box)
 
 
 @dataclass

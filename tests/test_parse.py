@@ -1,9 +1,27 @@
+from types import SimpleNamespace
+
 import pytest
+from docling_core.types.doc import BoundingBox, TableCell, TableData
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
 
 from ingest.cli import main
-from ingest.parse import ParseError, parse_file
+from ingest.models import Box
+from ingest.parse import ParseError, _table, parse_file
+
+
+def test_keeps_the_box_docling_gives_for_each_cell():
+    cells = [
+        TableCell(text="Item", start_row_offset_idx=0, end_row_offset_idx=1,
+                  start_col_offset_idx=0, end_col_offset_idx=1,
+                  bbox=BoundingBox(l=1, t=2, r=3, b=4, coord_origin="TOPLEFT")),
+        TableCell(text="Amount", start_row_offset_idx=0, end_row_offset_idx=1,
+                  start_col_offset_idx=1, end_col_offset_idx=2),
+    ]
+    data = TableData(table_cells=cells, num_rows=1, num_cols=2)
+    table = _table(SimpleNamespace(data=data, prov=[]))
+    assert table.rows == [["Item", "Amount"]]
+    assert table.cell_boxes == [[Box(1, 2, 3, 4, "TOPLEFT"), None]]
 
 
 @pytest.fixture

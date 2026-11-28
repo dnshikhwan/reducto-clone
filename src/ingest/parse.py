@@ -7,7 +7,7 @@ from docling.datamodel.base_models import InputFormat
 from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.document_converter import DocumentConverter, ImageFormatOption, PdfFormatOption
 
-from ingest.models import ParsedDocument, Table
+from ingest.models import Box, ParsedDocument, Table
 
 
 class ParseError(Exception):
@@ -25,12 +25,19 @@ def build_converter() -> DocumentConverter:
     })
 
 
+def _cell_box(cell) -> Box | None:
+    box = cell.bbox
+    return None if box is None else Box(box.l, box.t, box.r, box.b, box.coord_origin.value)
+
+
 def _table(item) -> Table:
-    rows = [[cell.text for cell in row] for row in item.data.grid]
+    grid = item.data.grid
+    rows = [[cell.text for cell in row] for row in grid]
+    boxes = [[_cell_box(cell) for cell in row] for row in grid]
     if not item.prov:
-        return Table(rows)
+        return Table(rows, cell_boxes=boxes)
     box = item.prov[0].bbox
-    return Table(rows, item.prov[0].page_no, (box.l, box.t, box.r, box.b))
+    return Table(rows, item.prov[0].page_no, (box.l, box.t, box.r, box.b), boxes)
 
 
 def parse_file(path: Path, converter: DocumentConverter | None = None) -> ParsedDocument:
