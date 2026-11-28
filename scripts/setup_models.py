@@ -185,6 +185,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Installing into {home}", flush=True)
         preflight(assets, home)
         install(assets, home, args.source)
+        if not args.skip_check:
+            import check_models
+
+            models = ["qwen", "paddle"] + (["glm"] if args.with_glm else [])
+            if not check_models.check_all(home, models):
+                return 1
     except SetupError as e:
         print(f"Setup failed: {e}")
         return 1

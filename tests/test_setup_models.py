@@ -145,3 +145,20 @@ def test_missing_from_folder_is_an_error(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sm, "install", lambda *a, **k: pytest.fail("install ran"))
     assert sm.main(["--from", str(tmp_path / "nope"), "--skip-check"]) == 1
     assert "nope" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("extra,passed,code,checked", [
+    ([], True, 0, ["qwen", "paddle"]),
+    (["--with-glm"], False, 1, ["qwen", "paddle", "glm"]),
+    (["--skip-check"], False, 0, None),
+])
+def test_main_runs_the_check(tmp_path, monkeypatch, extra, passed, code, checked):
+    import check_models
+
+    calls = []
+    monkeypatch.setenv("INGEST_HOME", str(tmp_path))
+    monkeypatch.setattr(sm, "preflight", lambda *a, **k: None)
+    monkeypatch.setattr(sm, "install", lambda *a, **k: None)
+    monkeypatch.setattr(check_models, "check_all", lambda home, models: calls.append(models) or passed)
+    assert sm.main(extra) == code
+    assert calls == ([] if checked is None else [checked])
