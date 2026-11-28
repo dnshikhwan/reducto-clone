@@ -234,3 +234,21 @@ def test_a_line_number_is_not_a_money_figure():
     got = simple(["1", "Bolt", "2", "5.00", "10.00"], ["2", "See attached list", "", "", ""],
                  kinds=["item", "other"])
     assert len(got.items) == 1 and got.trailing == []
+
+
+def test_a_billed_row_labelled_as_the_heading_is_not_lost():
+    # a continuation page with no printed heading, its first row mislabelled
+    tables = [Table([HEADER, ["PARTS"] * 5, ["1", "Bolt", "2", "5.00", "10.00"]], page=1),
+              Table([["2", "Nut", "1", "4.00", "4.00"], ["Parts total 14.00"] * 5], page=2)]
+    labels = [item_label(["column_header", "section_title", "item"]),
+              item_label(["column_header", "section_subtotal"])]
+    got = read_items(tables, labels)
+    assert [(i.description, i.section) for i in got.items] == [("Bolt", "PARTS"), ("Nut", "PARTS")]
+    assert [(s.stated, s.items) for s in got.subtotals] == [(D("14.00"), [0, 1])]
+
+
+def test_a_spanning_row_labelled_as_the_heading_is_still_read():
+    got = simple(["PARTS"] * 5, ["1", "Bolt", "2", "5.00", "10.00"], ["Parts total 10.00"] * 5,
+                 kinds=["column_header", "item", "column_header"])
+    assert got.items[0].section == "PARTS"
+    assert [s.stated for s in got.subtotals] == [D("10.00")]

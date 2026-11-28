@@ -90,7 +90,7 @@ def _groups(tables: list[Table], labels: list[TableLabel]) -> list[_Group]:
             continue
         width = max(map(len, table.rows))
         heading = next((_squash(row) for row, kind in zip(table.rows, label.rows)
-                        if kind == "column_header"), None)
+                        if _is_heading(row, kind)), None)
         last = groups[-1] if groups else None
         if last and last.width == width and (
                 heading is None or last.heading is None or heading == last.heading):
@@ -101,12 +101,24 @@ def _groups(tables: list[Table], labels: list[TableLabel]) -> list[_Group]:
     return groups
 
 
+def _is_heading(cells: list[str], kind: str) -> bool:
+    """The model's `column_header` is not believed for a row that would be lost by it:
+    one holding figures, or one cell spanning the table."""
+    return kind == "column_header" and not _collapsed(cells) and not _holds_figures(cells)
+
+
+def _holds_figures(cells: list[str]) -> bool:
+    """Whether at least two different cells are numbers."""
+    return len({cell.strip() for cell in cells if _quantity(cell)[0] is not None
+                or _percent(cell) is not None}) >= 2
+
+
 def _read_group(tables, labels, group: _Group, got: Items) -> list[Item | _Figure]:
     rows = []  # (table, row, cells, the model's kind)
     for t in group.tables:
         for r, cells in enumerate(tables[t].rows):
             kind = labels[t].rows[r] if r < len(labels[t].rows) else "other"
-            if kind != "column_header" and _squash(cells) != group.heading:
+            if not _is_heading(cells, kind) and _squash(cells) != group.heading:
                 rows.append((t, r, [cell.strip() for cell in cells], kind))
 
     model = labels[max(group.tables, key=lambda t: len(tables[t].rows))].columns
@@ -267,9 +279,7 @@ def _place(found: list[Item | _Figure], got: Items, tables: list[Table]):
 def _confirm_columns(model: dict[int, str], rows: list[list[str]], width: int) -> dict[int, str]:
     """The model's columns, with the figure columns replaced if other ones add up and
     its own do not."""
-    data = [cells for cells in rows if not _collapsed(cells)
-            and len({c for c in cells if _quantity(c)[0] is not None
-                     or _percent(c) is not None}) >= 2]
+    data = [cells for cells in rows if not _collapsed(cells) and _holds_figures(cells)]
     parsers = {"quantity": lambda text: _quantity(text)[0], "unit_price": parse_number,
                "discount_percent": _percent, "net_amount": parse_number}
     parsed = {name: [[parse(_at(cells, c)) for c in range(width)] for cells in data]
