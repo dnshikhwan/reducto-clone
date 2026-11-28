@@ -1,4 +1,5 @@
 """SQLite job records and on-disk folders for dashboard uploads and results."""
+import contextlib
 import json
 import re
 import shutil
@@ -37,10 +38,10 @@ class JobStore:
         self._db_path = self.root / "jobs.db"
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
+    def _connect(self):
         conn = sqlite3.connect(self._db_path, timeout=30.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
-        return conn
+        return contextlib.closing(conn)
 
     def _init_db(self) -> None:
         with self._connect() as conn:

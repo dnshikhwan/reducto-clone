@@ -48,17 +48,19 @@ Numbers such as `(1,234)`, `RM 99.00` and `-` for nil are understood.
 | Docling parsing of PDF, PNG and JPEG to JSON and Markdown | Built |
 | Statement total-row checks and result statuses | Built |
 | Invoice labelling, whole-document checks and standard form (`ingest.invoice`) | Built |
+| Local web dashboard (`ingest serve`: upload, queue, GPU/model state, page highlights, accuracy view) | Built |
 | Local model setup script and `llama-server` client (`ingest.llm`) | Built (Qwen3.5 4B used by invoice checking) |
 | Test-set generator and accuracy report | Built |
 | Reader for PaddleOCR-VL table output (`ingest.otsl`) | Built, not yet connected to a model |
-| Vision-model fallback, API | Not built (see [Roadmap](#roadmap)) |
+| Vision-model fallback | Not built (see [Roadmap](#roadmap)) |
 
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.12 (3.13 and later are not supported; uv can install 3.12 for you)
+- Node.js 20.9 or later (needed only to build the web dashboard frontend in `web/`)
 - Developed and tested on Windows 11. On Linux only the tests that need no models are run (in CI).
-- **CPU vs GPU:** Docling parsing and statement checking (`--type statement`) run on the CPU and need no GPU. Invoice checking (`--type invoice`) runs Qwen3.5 4B through `llama.cpp` on an NVIDIA GPU (tested on a GTX 1060 6 GB, using about 4.6 GiB of VRAM). If the model is not installed or cannot start, `ingest parse --type invoice` still writes the parsed files with status `unverified` and the reason.
+- **CPU vs GPU:** Docling parsing and statement checking (`--type statement`) run on the CPU and need no GPU. Invoice checking (`--type invoice` and the web dashboard) runs Qwen3.5 4B through `llama.cpp` on an NVIDIA GPU (tested on a GTX 1060 6 GB, using about 4.6 GiB of VRAM). If the model is not installed or cannot start, `ingest parse --type invoice` and the dashboard still write the parsed files with status `unverified` and the reason.
 
 ## Install
 
@@ -66,6 +68,10 @@ Numbers such as `(1,234)`, `RM 99.00` and `-` for nil are understood.
 git clone https://github.com/dnshikhwan/reducto-clone.git
 cd reducto-clone
 uv sync
+cd web
+npm ci
+npm run build
+cd ..
 ```
 
 The dependencies are large, and Docling downloads its models the first time it parses a document.
@@ -79,6 +85,25 @@ uv run python scripts/setup_models.py
 See [Local models](#local-models) and [docs/local-models.md](docs/local-models.md) for options and where the files are stored.
 
 ## Usage
+
+### Web dashboard
+
+Build the static frontend once, then start the local server:
+
+```sh
+cd web
+npm ci
+npm run build
+cd ..
+uv run ingest serve
+```
+
+This starts the dashboard at `http://127.0.0.1:8000` (use `--port` to change the port, and `--reports` to point at an accuracy report folder other than `out`). The server always binds to `127.0.0.1` only.
+
+- **Upload and queue:** Drop PDF, PNG or JPEG invoices (up to 50 MB each). Jobs run one at a time so only one model is loaded on the GPU.
+- **Pause queue:** Stops new jobs from starting (after any running job finishes) and unloads the Qwen model to free GPU memory.
+- **Result view:** Lists what is **Not found** (required fields: invoice number, invoice date, vendor, grand total; plus optional PO number, which is shown when missing but not counted in "things to check"), **Doesn't add up**, and **Couldn't be checked**, beside the rendered source page with clickable figure highlights.
+- **Where job files live:** Uploaded files, rendered page images, result JSON and `jobs.db` are stored in `%LOCALAPPDATA%\ingest\jobs\` (or `%INGEST_HOME%\jobs\` when `INGEST_HOME` is set), never inside the git repository. Files remain on local disk until you delete the job in the dashboard.
 
 ### Command line
 
@@ -182,11 +207,12 @@ On the owner's real two-page sample invoice (5 tables, 18 line items across 4 se
 
 To measure on your own documents, put them in a folder with a `truth.json` in the same format as the generated one. Keep private documents under `data/private/`; `data/` and `out/` are ignored by git.
 
-### Known limits of the checks
+### Known limits of the checks and dashboard
 
-What invoice and statement checking do **not** cover:
+What invoice and statement checking and the dashboard do **not** cover:
 
-- **Text is not verified.** `verified` checks numbers only: item descriptions, product codes, units of measure, vendor and customer names, dates, currency codes and reference numbers are not checked.
+- **Text is not verified.** `verified` checks numbers only: item descriptions, product codes, units of measure, vendor and customer names, dates, currency codes and reference numbers are not checked. A wrong name, date or PO number that was read looks normal.
+- **"Not found" may be the reader's fault.** Invoice number, date and PO number are currently read only from a table of document details. When a supplier prints them as ordinary page text outside a table, the dashboard shows "not found" even though they are on the page.
 - **Vendor and customer extraction is largely untested.** For invoices, the model picks an exact phrase from the first 1,500 characters of the Markdown and code keeps it only if it appears word for word; this has only been tested on the sample invoice.
 - **Only one real invoice layout tested.** Held-out invoices from other suppliers have not been run yet.
 - **Changes within tolerance or errors that cancel out.** A change no larger than the tolerance (`0.01` per invoice line, `0.05` on invoice sums, 2 units on statements) or two errors that offset each other are not caught.
@@ -195,6 +221,8 @@ What invoice and statement checking do **not** cover:
 - **Figures in running text.** Numbers written only in notes or prose (such as an early-payment discount or a foreign-currency memo) are not extracted.
 - **Statements with unlabelled results** such as "Gross profit" may be marked `unverified` or `low_confidence`, and any extra table in a statement with nothing to add up makes the statement `unverified`.
 - **Tables Docling reads badly** stay `unverified` or `low_confidence` until the vision-model fallback is built.
+- **GPU contention and force-kill.** Running `ingest parse` or a hand-started `llama-server` while the dashboard worker is running can exhaust GPU memory (the job then finishes as `unverified` with "model unavailable"). If the dashboard server is force-killed, `llama-server` may remain running and holding GPU memory.
+- **Accuracy reports** measure table reading and statuses, not whether invoice fields such as vendor or PO number are right.
 
 ## Local models
 
@@ -209,17 +237,18 @@ This installs PaddleOCR-VL-1.6 and Qwen3.5 4B; add `--with-glm` for GLM-OCR, the
 ## Roadmap
 
 - Held-out invoice evaluation across multiple suppliers, plus direct LLM comparison
-- More statement checks: assets = liabilities + equity, empty-cell ratio, Docling confidence
+- Read invoice number, date and PO number from ordinary page text as well as detail tables
 - Local vision-model fallback for failed pages and tables
-- API service with job handling
+- More statement checks: assets = liabilities + equity, empty-cell ratio, Docling confidence
+- Editing, marking as reviewed, or exporting invoice results in the dashboard
 
 ## Project layout
 
 ```
 src/ingest/
-  cli.py        parse | make-dataset | evaluate
+  cli.py        parse | make-dataset | evaluate | serve
   parse.py      Docling → our own document types
-  models.py     Table, ParsedDocument, Box, Source
+  models.py     Box, TextBlock, Table, Source, ParsedDocument
   numbers.py    number formats
   checks.py     statement total-row checks and check_document entry point
   llm.py        local llama-server client (Qwen3.5 4B)
@@ -229,12 +258,15 @@ src/ingest/
     totals.py   totals chain by position and sums
     verify.py   whole-invoice checks, figure coverage and status
     form.py     standard invoice JSON form
+    completeness.py required and optional invoice fields
+  web/          FastAPI server, SQLite job store, worker queue, page renderer, result view
   otsl.py       PaddleOCR-VL table text → rows
   dataset.py    generated test documents with answers
   scoring.py    table accuracy
   evaluate.py   run a dataset and write a report
+web/            Next.js + shadcn static frontend for the local dashboard
 scripts/        install and check the local models
-tests/          pytest tests and fixtures
+tests/          pytest tests and fixtures (including tests/web/)
 docs/           local model guide, designs, plans and measured results
 ```
 
@@ -246,6 +278,15 @@ docs/           local model guide, designs, plans and measured results
 | ReportLab | BSD |
 | pypdfium2 | BSD-3-Clause / Apache-2.0, plus those of its bundled PDFium dependencies |
 | Pillow | MIT-CMU |
+| FastAPI, Pydantic | MIT |
+| Starlette, Uvicorn, httpx (tests) | BSD-3-Clause |
+| python-multipart | Apache-2.0 |
+| Next.js, React, shadcn, Tailwind CSS, clsx, tailwind-merge | MIT |
+| lucide-react | ISC |
+| class-variance-authority, TypeScript | Apache-2.0 |
+| Vitest, Testing Library, jsdom (tests) | MIT |
+| libvips (via optional Next.js `sharp` dependency; image optimisation is disabled and nothing is redistributed) | LGPL-3.0-or-later |
+| caniuse-lite (transitive data package) | CC-BY-4.0 |
 | llama.cpp | MIT |
 | PaddleOCR-VL | Apache-2.0 |
 | GLM-OCR weights | MIT |
