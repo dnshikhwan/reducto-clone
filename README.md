@@ -30,7 +30,7 @@ file → Docling (text, tables, layout) → arithmetic checks → JSON + Markdow
 ### What is checked
 
 - **Invoices** (`--type invoice`, tolerance 0.05): line amounts add up to the subtotal, and the subtotal plus tax, service charge and rounding, less discount, equals the grand total.
-- **Financial statements** (`--type statement`, tolerance 2 units in the report's own scale): the rows in each value column add up to the stated subtotals and totals.
+- **Financial statements** (`--type statement`, tolerance 2 units in the report's own scale): the rows in each column of numbers add up to the stated subtotals and totals (note and quantity columns are skipped). A total may add up rows, all earlier subtotals, or only the latest ones, as "Total liabilities" does.
 
 English and Malay total labels are recognised (for example `Jumlah`, `Jumlah Kecil`, `Diskaun`, `Cukai`). Numbers such as `(1,234)`, `RM 99.00` and `-` for nil are understood.
 
@@ -42,6 +42,7 @@ English and Malay total labels are recognised (for example `Jumlah`, `Jumlah Kec
 | Total-row checks and result statuses | Built |
 | Test-set generator and accuracy report | Built |
 | Reader for PaddleOCR-VL table output (`ingest.otsl`) | Built, not yet connected to a model |
+| Local model setup script | Built, not yet used by the pipeline |
 | Field extraction, vision-model fallback, API | Not built (see [Roadmap](#roadmap)) |
 
 ## Requirements
@@ -160,7 +161,13 @@ May be marked wrongly:
 
 ## Local vision model
 
-Not part of the pipeline yet, and nothing above needs it. The plan is PaddleOCR-VL-1.6, with GLM-OCR as backup, run locally with `llama.cpp`. A model download and setup script is forthcoming in [issue #14](https://github.com/dnshikhwan/reducto-clone/issues/14). The [design document](docs/superpowers/specs/2026-11-28-document-ingestion-design.md) records an early trial of both models on a GTX 1060.
+The pipeline does not call a model yet, and nothing above needs one. To install `llama.cpp` and the models in advance (Windows with an NVIDIA GPU only, about 6.3 GB of disk):
+
+```sh
+uv run python scripts/setup_models.py
+```
+
+This installs PaddleOCR-VL-1.6 and a Qwen3.5 4B chat model; add `--with-glm` for GLM-OCR, the backup vision model. See [docs/local-models.md](docs/local-models.md) for options, where files go, how to start a model and GPU memory use.
 
 ## Roadmap
 
@@ -182,8 +189,9 @@ src/ingest/
   dataset.py    generated test documents with answers
   scoring.py    table accuracy
   evaluate.py   run a dataset and write a report
+scripts/        install and check the local models
 tests/          pytest tests and fixtures
-docs/           design, implementation plan and measured results
+docs/           local model guide, designs, plans and measured results
 ```
 
 ## Licences of key dependencies
@@ -194,7 +202,10 @@ docs/           design, implementation plan and measured results
 | ReportLab | BSD |
 | pypdfium2 | BSD-3-Clause / Apache-2.0, plus those of its bundled PDFium dependencies |
 | Pillow | MIT-CMU |
-| PaddleOCR-VL (planned) | Apache-2.0 |
-| GLM-OCR weights (planned) | MIT |
+| llama.cpp | MIT |
+| PaddleOCR-VL | Apache-2.0 |
+| GLM-OCR weights | MIT |
+| Qwen3.5 4B | Apache-2.0 |
+| CUDA runtime DLLs | NVIDIA CUDA Toolkit EULA (not open source); downloaded for local use, not redistributed |
 
 This table is not a full audit of transitive dependencies or downloaded models.
