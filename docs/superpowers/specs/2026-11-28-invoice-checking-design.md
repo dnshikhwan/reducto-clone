@@ -1,7 +1,7 @@
 # Invoice checking, revision 2: design
 
 Date: 2026-11-28
-Status: awaiting approval
+Status: approved by the owner
 Replaces the invoice parts of `2026-11-28-document-ingestion-design.md`. Statement checking is unchanged.
 
 Items marked **(proposed)** are the builder's choices. Change any of them.
