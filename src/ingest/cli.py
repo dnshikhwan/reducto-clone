@@ -5,7 +5,16 @@ import sys
 from pathlib import Path
 
 from ingest.dataset import generate
+from ingest.evaluate import evaluate
 from ingest.parse import ParseError, parse_file
+
+
+def _evaluate(args: argparse.Namespace) -> int:
+    report = evaluate(args.directory)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report["summary"], indent=2))
+    return 0
 
 
 def _make_dataset(args: argparse.Namespace) -> int:
@@ -34,6 +43,10 @@ def main(argv: list[str] | None = None) -> int:
     dataset = commands.add_parser("make-dataset", help="generate test documents with answers")
     dataset.add_argument("directory", type=Path)
     dataset.set_defaults(run=_make_dataset)
+    measure = commands.add_parser("evaluate", help="measure accuracy on a dataset")
+    measure.add_argument("directory", type=Path)
+    measure.add_argument("--out", type=Path, required=True)
+    measure.set_defaults(run=_evaluate)
     args = parser.parse_args(argv)
     try:
         return args.run(args)
