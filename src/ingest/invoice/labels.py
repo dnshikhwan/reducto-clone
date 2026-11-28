@@ -87,9 +87,10 @@ def _row_kinds(table: Table, ask: Ask) -> list[str]:
 
 
 def _column_meanings(table: Table, kinds: list[str], ask: Ask) -> dict[int, str]:
-    # Without a row of column titles, the first row is taken as one, unless it is an item.
+    # Without a row of column titles, the first row is taken as one, unless it is an item
+    # or one cell spanning the row, such as a section title.
     header = next((i for i, kind in enumerate(kinds) if kind == "column_header"),
-                  None if kinds[0] == "item" else 0)
+                  None if kinds[0] == "item" or _collapsed(table.rows[0]) else 0)
     first = 0 if header is None else header + 1
     examples = [row for row, kind in zip(table.rows[first:], kinds[first:])
                 if kind not in ("column_header", "section_subtotal") and not _collapsed(row)][:4]

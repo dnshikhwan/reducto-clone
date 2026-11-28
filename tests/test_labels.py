@@ -179,6 +179,20 @@ def test_item_table_without_a_heading_row_keeps_its_first_row_as_data():
     assert "column_0: heading ''; example values: 1 ; 2" in prompt
 
 
+def test_a_collapsed_first_row_is_not_used_as_the_column_heading():
+    def answers(prompt, schema):
+        if kind_of(schema) == "rows":
+            kinds = ["section_heading", "item", "item"]
+            return {"rows": [{"row": i, "starts_with": "x", "kind": kinds[i]}
+                             for i in asked_rows(prompt)]}
+        return all_items()(prompt, schema)
+
+    ask = recording(answers)
+    label_tables([Table([["LABOUR"] * 5, item_row(1), item_row(2)])], ask)
+    prompt = calls_of(ask, "columns")[0][0]
+    assert "column_0: heading ''; example values: 1 ; 2\n" in prompt
+
+
 def test_empty_table_is_not_asked_about():
     ask = all_items()
     assert label_tables([Table([])], ask) == [TableLabel("other", {}, [], {})]
