@@ -1,0 +1,116 @@
+import shutil
+
+import pytest
+
+from ingest.web.store import JobStore
+
+
+@pytest.fixture
+def store(tmp_path) -> JobStore:
+    return JobStore(tmp_path / "jobs")
+
+
+def fail_rmtree(monkeypatch):
+    def boom(path, *args, **kwargs):
+        raise PermissionError("file held open by another process")
+
+    monkeypatch.setattr(shutil, "rmtree", boom)
+
+
+def test_jobs_are_claimed_oldest_first_and_only_once(store):
+    first = store.add("first.pdf", ".pdf", b"%PDF-1")
+    second = store.add("second.pdf", ".pdf", b"%PDF-2")
+    assert [j.id for j in store.list()] == [second.id, first.id]
+
+    claimed1 = store.claim_next()
+    assert claimed1 is not None and claimed1.id == first.id and claimed1.state == "running"
+    claimed2 = store.claim_next()
+    assert claimed2 is not None and claimed2.id == second.id and claimed2.state == "running"
+    assert store.claim_next() is None
+
+
+def test_name_is_never_used_as_a_path(store):
+    job = store.add("..\\..\\évil — invois.pdf", ".pdf", b"%PDF-1")
+    assert store.folder(job.id).parent == store.root
+    assert [p.name for p in store.folder(job.id).iterdir()] == ["source.pdf"]
+
+
+def test_running_job_cannot_be_deleted(store):
+    job = store.add("a.pdf", ".pdf", b"%PDF-1")
+    store.claim_next()
+    assert store.delete(job.id) is False
+    assert store.get(job.id) is not None
+
+
+def test_delete_removes_the_files(store):
+    job = store.add("a.pdf", ".pdf", b"%PDF-1")
+    folder = store.folder(job.id)
+    assert folder.exists()
+    assert store.delete(job.id) is True
+    assert not folder.exists()
+    assert store.get(job.id) is None
+
+
+def test_delete_that_cannot_remove_files_keeps_the_job(store, monkeypatch):
+    job = store.add("a.pdf", ".pdf", b"%PDF-1")
+    fail_rmtree(monkeypatch)
+    with pytest.raises(OSError):
+        store.delete(job.id)
+    kept = store.get(job.id)
+    assert kept is not None and kept.state == "queued"
+
+
+def test_recover_fails_interrupted_jobs(store):
+    j1 = store.add("a.pdf", ".pdf", b"%PDF-1")
+    j2 = store.add("b.pdf", ".pdf", b"%PDF-2")
+    store.claim_next()
+    assert store.recover() == 1
+    recovered = store.get(j1.id)
+    assert recovered is not None and recovered.state == "failed" and recovered.error == "interrupted"
+    assert store.get(j2.id).state == "queued"
+
+
+@pytest.mark.parametrize(
+    "state,model_error,allowed",
+    [
+        ("failed", None, True),
+        ("done", "no model", True),
+        ("done", None, False),
+        ("running", None, False),
+    ],
+)
+def test_retry(store, state, model_error, allowed):
+    job = store.add("a.pdf", ".pdf", b"%PDF-1")
+    later = store.add("b.pdf", ".pdf", b"%PDF-2")
+    store.claim_next()
+    pages_dir = store.folder(job.id) / "pages"
+    pages_dir.mkdir(parents=True, exist_ok=True)
+    (pages_dir / "1.png").write_bytes(b"png")
+
+    if state == "failed":
+        store.fail(job.id, "boom")
+    elif state == "done":
+        store.finish(job.id, {"status": "unverified" if model_error else "verified",
+                              "to_check": 1, "model_error": model_error})
+
+    assert store.retry(job.id) is allowed
+    if allowed:
+        updated = store.get(job.id)
+        assert updated.state == "queued"
+        assert updated.error is None and updated.model_error is None and updated.status is None
+        assert store.view(job.id) is None
+        assert not pages_dir.exists()
+        # Should be queued at the back, after `later`
+        assert store.claim_next().id == later.id
+        assert store.claim_next().id == job.id
+
+
+def test_paused_survives_reopening(tmp_path):
+    root = tmp_path / "jobs"
+    s1 = JobStore(root)
+    assert s1.paused is False
+    s1.paused = True
+    s2 = JobStore(root)
+    assert s2.paused is True
+    s2.paused = False
+    assert JobStore(root).paused is False
