@@ -5,7 +5,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Literal
 
-from ingest.models import ParsedDocument, Table
+from ingest.models import ParsedDocument, Source, Table
 from ingest.numbers import parse_number
 
 
@@ -22,6 +22,10 @@ class CheckResult:
     column: int | None
     row: int | None
     detail: str
+    # Filled by the invoice checks of `ingest.invoice`: the table `row` and `column` are
+    # in, and where every figure the check used was read.
+    table: int | None = None
+    figures: tuple[Source, ...] = ()
 
 
 def table_status(results: list[CheckResult]) -> CheckStatus:
