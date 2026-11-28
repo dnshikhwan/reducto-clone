@@ -472,3 +472,25 @@ def test_a_badly_read_figure_in_the_first_tax_summary_row_is_not_passed_over():
     result = verify_invoice(with_rows(TABLES, 3, rows), LABELS)
     assert result.status != "verified"
     assert {(3, 0, 3), (3, 0, 4)} <= unconfirmed_cells(result)
+
+
+@pytest.mark.parametrize("text", ["Section subtotal 999.00 MYR", "Section subtotal 99O.00 MYR",
+                                  "Carried 999.00 forward 330.00"])
+def test_a_figure_inside_a_spanning_item_row_is_not_passed_over(text):
+    rows = [*TABLES[0].rows[:4], [text] * 9]
+    result = verify_invoice(with_rows(TABLES, 0, rows), LABELS)
+    assert result.status != "verified"
+    assert (0, 4, 0) in unconfirmed_cells(result)
+
+
+def test_a_figure_inside_a_spanning_totals_row_is_not_passed_over():
+    table = Table([*TABLES[4].rows, ["Late fee 25.00 applies"] * 2])
+    result = verify_invoice([*TABLES[:4], table], LABELS)
+    assert result.status == "unverified"
+    assert unconfirmed_cells(result) == {(4, 10, 0)}
+
+
+def test_a_date_in_a_section_title_is_not_a_figure():
+    rows = [list(row) for row in TABLES[0].rows]
+    rows[1] = ["GOODS 01.01.2030 to 31.01.2030"] * 9
+    assert verify_invoice(with_rows(TABLES, 0, rows), LABELS).status == "verified"
