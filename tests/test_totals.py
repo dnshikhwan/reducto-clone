@@ -220,3 +220,15 @@ def test_a_blank_balance_does_not_make_the_deposit_the_balance():
     totals, _ = find_totals(rows_of("100", "8", "108", "-20", None), one_item(), [])
     assert totals.invoice_total == D("108")
     assert (totals.deposit, totals.balance_due) == (None, None)
+
+
+def test_a_zero_discount_without_tax_figures():
+    totals, checks = find_totals(rows_of("100", "0", "100", "8", "108"), one_item(), [])
+    assert (totals.gross, totals.discounts, totals.total_tax) == (D("100"), D("0"), D("8"))
+    assert (totals.invoice_total, totals.deposit, totals.balance_due) == (D("108"), None, None)
+    assert all_passed(checks)
+
+
+def test_an_amount_added_after_the_invoice_total_is_not_a_confirmed_deposit():
+    _, checks = find_totals(rows_of("100", "8", "108", "2", "110"), one_item(), [])
+    assert statuses(checks)["balance_due"] is CheckStatus.UNVERIFIED
