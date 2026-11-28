@@ -228,18 +228,18 @@ The browser app loads nothing from the internet: no CDN, no web fonts, no analyt
 
 ## Changes needed in the pipeline
 
-The standard form planned in #25 cannot drive the result view. These are added by the dashboard plan, after #25, leaving #23 to #25 as they are.
+The standard form as first planned for #25 cannot drive the result view. The result view needs the following. Part of it is being built in the invoice checking issues; the dashboard plan adds the rest, after #25.
 
-1. **Cell positions.** `parse.py` keeps only each table's box. Keep each cell's box too (Docling provides one per cell, and it may be empty), as fractions of the page measured from the top left.
-2. **Check-to-figure links.** A `CheckResult` names a row and column but no table. Each invoice check must list every cell it used, and each unconfirmed figure its cell.
-3. **Value sources.** The output needs, for each value in the standard form, the cell it was copied from. Vendor and customer come from page text, so their box is that of the text block holding the phrase.
+1. **Cell positions.** `parse.py` keeps only each table's box. Each cell's box is needed too (Docling provides one per cell, and it may be empty). The dashboard draws it as fractions of the page measured from the top left. Issue #22 is keeping each value's page and box; the dashboard plan adds only what that leaves out.
+2. **Check-to-figure links (built in #24, the owner's decision).** A `CheckResult` names a row and column but no table. Each invoice check lists every cell and figure it used, and each unconfirmed figure its cell. The dashboard plan only consumes these.
+3. **Value sources.** The output needs, for each value in the standard form, the cell it was copied from. Issue #22 is keeping each copied value's page, box and table, row and column. Vendor and customer come from page text, so their box is that of the text block holding the phrase.
 4. **Required fields.** The five-field check above.
 5. **Progress.** The worker must know how many model questions have been answered. Counting calls to `ask` is enough.
 6. **Report description.** `evaluate` records the dataset's name and whether `truth.json` marks it as generated; `make-dataset` adds that mark.
 
 Existing JSON keys keep their meaning; additions are new keys. Statement checking does not change.
 
-The code for #23 to #25 did not exist when this was written, so the plan begins by comparing these assumptions with what was actually merged.
+Issues #22 to #25 had not been merged when this was written, so the plan begins by comparing this list with what was actually merged, and does not build anything twice.
 
 ## Changes to the ingestion design
 
