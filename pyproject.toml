@@ -25,4 +25,5 @@ packages = ["src/ingest"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 markers = ["slow: runs Docling models"]
