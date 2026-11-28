@@ -1,7 +1,7 @@
 # Invoice dashboard: design
 
 Date: 2026-11-28
-Status: scope and main choices agreed with the owner; this document awaits approval
+Status: approved by the owner
 Amends `2026-11-28-document-ingestion-design.md` (see [Changes to the ingestion design](#changes-to-the-ingestion-design)). Depends on `2026-11-28-invoice-checking-design.md`.
 
 Items marked **(proposed)** are the builder's choices. Change any of them. Where the owner accepted a proposal in discussion, the mark is removed.
@@ -35,7 +35,7 @@ The project is also meant as a learning and resume piece (from the ingestion des
 
 The dashboard has failed if:
 
-- a required field that is absent is not shown as "not found";
+- a required field or PO number that is absent is not shown as "not found";
 - it shows "not found" or a check outcome for something it never actually looked at;
 - it makes an unchecked value look checked;
 - an invoice, or anything read from it, leaves this machine or enters git.
@@ -77,28 +77,28 @@ The builder recommended React with Vite. **The owner chose Next.js with shadcn c
 
 ## Required fields and findings
 
-Every invoice must have:
+Every invoice must have the first four. Only some of the owner's invoices carry a PO number, so a missing one is shown but **not counted**.
 
-| Required field | Standard form |
+| Field | Standard form |
 |---|---|
 | Invoice number | `document.invoice_number` |
 | Invoice date | `document.invoice_date` |
 | Vendor | `document.vendor` |
 | Grand total | `totals.invoice_total` (not the balance due after a deposit) |
-| PO number | `document.po_number` |
+| PO number (optional) | `document.po_number` |
 
 The result view groups findings under three headings:
 
 | Heading | Contains |
 |---|---|
-| **Not found** | Each required field that is empty |
+| **Not found** | Each required field that is empty, and the PO number when empty, marked "optional, not counted" |
 | **Doesn't add up** | Each failed check, including unreadable values |
 | **Couldn't be checked** | Each check that could not run, and each figure in `unconfirmed` |
 
 - Each problem is listed once **(proposed)**. A figure in a failed check is not repeated under "Couldn't be checked", and a figure already covered by a check that could not run is not listed again as unconfirmed. A figure's outcome is **failed** if any check using it failed, otherwise **passed** if it is not in `unconfirmed`, otherwise **not checked**.
 - A blank field may mean the supplier left it out or the reader missed it. The wording is "not found", and the owner checks the page.
-- Completeness is **separate** from the status. `verified`, `unverified` and `low_confidence` are about sums only, so a `verified` invoice can still lack a PO number. The job list shows both.
-- Names, dates and reference numbers are not checked by any sum. The required values are always listed so they can be glanced over.
+- Completeness is **separate** from the status. `verified`, `unverified` and `low_confidence` are about sums only, so a `verified` invoice can still lack an invoice date or a PO number. The job list shows both.
+- Names, dates and reference numbers are not checked by any sum. These five values are always listed so they can be glanced over.
 - If the model was unavailable, or the file could not be read, the required fields show **"not checked"**, never "not found".
 
 ## Screens
@@ -116,18 +116,18 @@ inv-c.png     Queued (1st)                   –
 ```
 
 - Several files may be dropped at once; each becomes a job.
-- "N to check" is the number of entries under the three headings. At zero it reads "Nothing to check".
+- "N to check" is the number of entries under the three headings, **leaving out a missing PO number**. At zero it reads "Nothing to check".
 - A job can be deleted, which removes its files and results. A running job cannot.
 - A failed job, or one that ran without the model, has **Retry**.
 
 ### Result
 
 ```
-3 things to check · example-invoice.pdf · low_confidence
-1 not found · 1 doesn't add up · 1 couldn't be checked
+2 things to check · example-invoice.pdf · low_confidence
+1 doesn't add up · 1 couldn't be checked
 
 +---------------------+  NOT FOUND
-|  source page        |    PO number
+|  source page        |    PO number (optional)
 |                     |  DOESN'T ADD UP
 |   3  50.00 [160.00] |    Line 2: 3 × 50.00 = 150.00, read 160.00
 |                     |  COULDN'T BE CHECKED
@@ -233,7 +233,7 @@ The standard form as first planned for #25 cannot drive the result view. The res
 1. **Cell positions.** `parse.py` keeps only each table's box. Each cell's box is needed too (Docling provides one per cell, and it may be empty). The dashboard draws it as fractions of the page measured from the top left. Issue #22 is keeping each value's page and box; the dashboard plan adds only what that leaves out.
 2. **Check-to-figure links (built in #24, the owner's decision).** A `CheckResult` names a row and column but no table. Each invoice check lists every cell and figure it used, and each unconfirmed figure its cell. The dashboard plan only consumes these.
 3. **Value sources.** The output needs, for each value in the standard form, the cell it was copied from. Issue #22 is keeping each copied value's page, box and table, row and column. Vendor and customer come from page text, so their box is that of the text block holding the phrase.
-4. **Required fields.** The five-field check above.
+4. **Required fields.** The check above: four required fields and the optional PO number.
 5. **Progress.** The worker must know how many model questions have been answered. Counting calls to `ask` is enough.
 6. **Report description.** `evaluate` records the dataset's name and whether `truth.json` marks it as generated; `make-dataset` adds that mark.
 
@@ -247,7 +247,7 @@ The ingestion design lists "A web interface, user accounts, or cloud deployment"
 
 Its plan for "a FastAPI service where the caller submits a job and polls for the result", with job records in SQLite, is carried out by this design.
 
-Its required fields for invoices ("invoice number, date, supplier, grand total") were dropped by the revised invoice checking. They return here with PO number added, as a completeness list that does not change the status.
+Its required fields for invoices ("invoice number, date, supplier, grand total") were dropped by the revised invoice checking. They return here with an optional PO number added, as a completeness list that does not change the status.
 
 ## New dependencies
 
@@ -272,7 +272,7 @@ Only direct packages and these two were checked, not the whole dependency tree. 
 ## How we will know it works
 
 - Uploading the generated invoices gives a finding list that matches what `ingest parse --type invoice` reports.
-- A generated invoice without a PO number shows "PO number: not found".
+- A generated invoice without a PO number shows "PO number: not found" and does not add to "things to check"; one without an invoice date does.
 - Changing one figure in a test invoice puts it under "Doesn't add up" and highlights it.
 - Several uploads run one after another; Pause queue frees the GPU memory.
 - Requests with a foreign `Host` or `Origin` are refused.
