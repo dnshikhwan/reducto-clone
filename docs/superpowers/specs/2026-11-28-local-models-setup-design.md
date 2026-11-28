@@ -1,7 +1,7 @@
 # Local models setup: design (issue #14)
 
 Date: 2026-11-28
-Status: waiting for the owner's approval
+Status: approved by the owner
 
 Items marked **(builder)** are the builder's choices. Change any of them.
 
