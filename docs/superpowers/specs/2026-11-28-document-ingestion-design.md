@@ -65,7 +65,7 @@ file
 
 Rules agreed as the starting point. Tolerances are **(proposed)** and configurable.
 
-**Invoices**
+**Invoices** (a replacement is proposed in `2026-11-28-invoice-checking-design.md`)
 - Line total = quantity × unit price, less any line discount (±0.01).
 - Sum of lines = subtotal (±0.05).
 - Subtotal − discount + tax + rounding adjustment = grand total (±0.05). Malaysian cash totals may be rounded to 5 sen.
