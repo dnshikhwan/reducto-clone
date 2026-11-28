@@ -95,7 +95,8 @@ The result view groups findings under three headings:
 | **Doesn't add up** | Each failed check, including unreadable values |
 | **Couldn't be checked** | Each check that could not run, and each figure in `unconfirmed` |
 
-- Each problem is listed once **(proposed)**. A figure in a failed check is not repeated under "Couldn't be checked", and a figure already covered by a check that could not run is not listed again as unconfirmed. A figure's outcome is **failed** if any check using it failed, otherwise **passed** if it is not in `unconfirmed`, otherwise **not checked**.
+- Each problem is listed once **(proposed)**. A figure in a failed check is not repeated under "Couldn't be checked", and a figure already covered by a check that could not run is not listed again as unconfirmed. A figure's outcome is **failed** if any check using it failed, otherwise **passed** only if a passing check used it and it is not in `unconfirmed`, otherwise **not checked**. Names, dates and reference numbers are therefore always "not checked".
+- A result that is not `verified` never reads "Nothing to check": if no finding explains the status, one is added under "Couldn't be checked".
 - A blank field may mean the supplier left it out or the reader missed it. The wording is "not found", and the owner checks the page.
 - Completeness is **separate** from the status. `verified`, `unverified` and `low_confidence` are about sums only, so a `verified` invoice can still lack an invoice date or a PO number. The job list shows both.
 - Names, dates and reference numbers are not checked by any sum. These five values are always listed so they can be glanced over.
@@ -201,6 +202,7 @@ Reports are read from the folder given by `ingest serve --reports`, default `out
 %LOCALAPPDATA%\ingest\jobs\        (INGEST_HOME\jobs when set)
   jobs.db
   <job id>\source.<pdf|png|jpg>
+  <job id>\pages\<n>.png
   <job id>\result.json
 ```
 
