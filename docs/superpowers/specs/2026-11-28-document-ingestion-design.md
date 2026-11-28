@@ -3,6 +3,8 @@
 Date: 2026-11-28
 Status: approved for now by the owner
 
+Amended by `2026-11-28-dashboard-design.md`, which adds a local, single-user web interface.
+
 Items marked **(proposed)** are the builder's choices and have not been agreed. Change any of them.
 
 ## Intent
@@ -24,7 +26,7 @@ These documents are heavy in text, tables and formatting. Their numbers can be c
 - Other document types.
 - Describing charts and photos. Invoices and financial reports are covered by text and tables first.
 - Training or fine-tuning models.
-- A web interface, user accounts, or cloud deployment.
+- User accounts or cloud deployment. (A web interface was also listed here; a local, single-user one is now a goal, see `2026-11-28-dashboard-design.md`.)
 
 ## Anti-goals
 
@@ -125,7 +127,7 @@ PaddleOCR-VL was recommended because it placed more cells correctly and was fast
 - **Input:** digital and scanned PDFs, plus PNG and JPEG images. English and Malay.
 - **Field extraction:** rules that match labels and table headers in English and Malay. Docling gives text and tables, not invoice fields, so this is a separate step. It will struggle with unusual layouts; a small local language model is the likely later upgrade.
 - **Output:** one JSON file (fields, tables, page and position, status, rule results) and one Markdown file.
-- **Running it:** first a library and command-line tool. Then a FastAPI service where the caller submits a job and polls for the result.
+- **Running it:** first a library and command-line tool. Then a FastAPI service where the caller submits a job and polls for the result, designed in `2026-11-28-dashboard-design.md`.
 - **Storage:** original files and results on local disk; job records in SQLite.
 - **GPU use:** Docling on CPU, vision model on GPU, one job at a time.
 - **Failures:** a crashed stage marks the job failed with the reason. If only the vision model is unavailable, return the Docling result with its failed rules as `low_confidence`.
