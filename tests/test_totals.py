@@ -113,6 +113,25 @@ def test_checks_name_the_row_they_are_about():
         "net_total": 2, "gross": 0, "tax_total": 5, "invoice_total": 7, "balance_due": 9}
 
 
+def test_checks_list_the_figures_they_used():
+    sources = [source_of(TABLES, 4, row, 1) for row in range(10)]
+    tax_sources = [source_of(TABLES, 3, row, 4) for row in (1, 2)]
+    _, checks = find_totals(ROWS, ITEMS, TAXES, sources, tax_sources)
+    used = {c.rule: {(s.table, s.row, s.column) for s in c.figures} for c in checks}
+    nets = {item.sources["net_amount"] for item in ITEMS}
+    assert used["net_total"] == {(s.table, s.row, s.column) for s in nets} | {(4, 2, 1)}
+    assert used["tax_total"] == {(4, 5, 1), (3, 1, 4), (3, 2, 4)}
+    assert used["invoice_total"] == {(4, row, 1) for row in range(2, 8)}
+    assert used["balance_due"] == {(4, 7, 1), (4, 8, 1), (4, 9, 1)}
+
+
+def test_a_check_that_could_not_run_lists_what_it_looked_at():
+    sources = [source_of(TABLES, 4, row, 1) for row in range(3)]
+    _, checks = find_totals(rows_of("100", None, "109"), one_item(), [], sources)
+    used = {c.rule: {s.row for s in c.figures} for c in checks}
+    assert used == {"invoice_total": {0, 2}, "blank_total": {1}}  | {"net_total": {0}}
+
+
 def test_no_rows_is_unverified():
     totals, checks = find_totals([], ITEMS, TAXES)
     assert totals == Totals()

@@ -37,15 +37,16 @@ class _Row:
 
 
 def find_totals(rows: list[tuple[str, Decimal | None]], items: list[Item],
-                tax_amounts: list[Decimal],
-                sources: list[Source] | None = None) -> tuple[Totals, list[CheckResult]]:
+                tax_amounts: list[Decimal], sources: list[Source] | None = None,
+                tax_sources: list[Source] | None = None) -> tuple[Totals, list[CheckResult]]:
     """Read the totals rows, top to bottom. `tax_amounts` is the tax summary's tax column,
     or empty. `sources` says where each row's figure was read, in the same order as `rows`.
-    The row of a check is a position in `rows`."""
+    `tax_sources` does the same for `tax_amounts`. The row of a check is a position in
+    `rows`, and its `figures` are where the figures it looked at were read."""
     filled = [_Row(i, label, value) for i, (label, value) in enumerate(rows) if value is not None]
     blanks = [i for i, (_, value) in enumerate(rows) if value is None]
-    blank_checks = [_check("blank_total", CheckStatus.UNVERIFIED, i, "totals row has no figure")
-                    for i in blanks]
+    blank_checks = [_check("blank_total", CheckStatus.UNVERIFIED, i, "totals row has no figure",
+                           _read_at(sources, [i])) for i in blanks]
 
     nets = [item.net_amount for item in items]
     anchors = []
@@ -53,12 +54,16 @@ def find_totals(rows: list[tuple[str, Decimal | None]], items: list[Item],
         anchors = [p for p, row in enumerate(filled) if _close(row.value, sum(nets))]
     if not anchors:
         missing = _check("net_total", CheckStatus.UNVERIFIED, None,
-                         "no totals row equals the sum of the item net amounts")
+                         "no totals row equals the sum of the item net amounts",
+                         _item_sources(items, "net_amount")
+                         + _read_at(sources, [row.index for row in filled]))
         return Totals(), [missing, *blank_checks]
 
     # The first row equal to the items' sum, unless only a later one lets everything add up:
     # with a discount of zero, the gross above the net total is that same figure.
-    readings = [_read(filled, anchor, blanks, items, tax_amounts, sources) for anchor in anchors]
+    taxed = list(tax_sources or []) if tax_amounts else _item_sources(items, "tax_amount")
+    readings = [_read(filled, anchor, blanks, items, tax_amounts, sources, taxed)
+                for anchor in anchors]
     totals, checks = next(
         (reading for reading in readings
          if all(check.status is CheckStatus.PASSED for check in reading[1])),
@@ -67,8 +72,8 @@ def find_totals(rows: list[tuple[str, Decimal | None]], items: list[Item],
 
 
 def _read(rows: list[_Row], anchor: int, blanks: list[int], items: list[Item],
-          tax_amounts: list[Decimal],
-          sources: list[Source] | None) -> tuple[Totals, list[CheckResult]]:
+          tax_amounts: list[Decimal], sources: list[Source] | None,
+          taxed: list[Source]) -> tuple[Totals, list[CheckResult]]:
     """The totals, taking `rows[anchor]` as the net total."""
     totals = Totals()
     checks: list[CheckResult] = []
@@ -79,23 +84,31 @@ def _read(rows: list[_Row], anchor: int, blanks: list[int], items: list[Item],
         if sources:
             totals.sources[name] = sources[row.index]
 
-    def report(rule: str, status: CheckStatus, row: int | None, detail: str):
-        checks.append(_check(rule, status, row, detail))
+    def report(rule: str, status: CheckStatus, row: int | None, detail: str,
+               used: list[_Row], others: list[Source] = []):
+        figures = others + _read_at(sources, [r.index for r in used])
+        checks.append(_check(rule, status, row, detail, figures))
 
-    def compare(rule: str, row: int, ok: bool, detail: str):
-        report(rule, CheckStatus.PASSED if ok else CheckStatus.FAILED, row, detail)
+    def compare(rule: str, row: int, ok: bool, detail: str, used: list[_Row],
+                others: list[Source] = []):
+        status = CheckStatus.PASSED if ok else CheckStatus.FAILED
+        report(rule, status, row, detail, used, others)
 
     keep("net_total", rows[anchor])
     report("net_total", CheckStatus.PASSED, rows[anchor].index,
-           f"stated {rows[anchor].value}, items add up to {net}")
+           f"stated {rows[anchor].value}, items add up to {net}",
+           [rows[anchor]], _item_sources(items, "net_amount"))
 
     before = rows[:anchor]
     blank_before = any(i < rows[anchor].index for i in blanks)
     if before or blank_before:
         priced = all(item.qty is not None and item.unit_price is not None for item in items)
+        used = [*before, rows[anchor]]
+        priced_from = _item_sources(items, "qty", "unit_price")
         if len(before) != 2 or blank_before or not priced:
             report("gross", CheckStatus.UNVERIFIED, before[0].index if before else None,
-                   "rows above the net total cannot be read as gross and discounts")
+                   "rows above the net total cannot be read as gross and discounts",
+                   used, priced_from)
         else:
             gross, discounts = before
             keep("gross", gross)
@@ -105,24 +118,25 @@ def _read(rows: list[_Row], anchor: int, blanks: list[int], items: list[Item],
             compare("gross", gross.index,
                     _close(gross.value, expected) and _close(gross.value + discounts.value, net),
                     f"gross {gross.value}, items before discounts {expected}; "
-                    f"less {discounts.value} should give {net}")
+                    f"less {discounts.value} should give {net}", used, priced_from)
 
     end = _invoice_total(rows, anchor, net)
     if end is None:
         report("invoice_total", CheckStatus.UNVERIFIED, None,
-               "no later row equals the net total plus the rows in between")
+               "no later row equals the net total plus the rows in between", rows[anchor:])
         return totals, checks
     between = rows[anchor + 1:end]
-    _split(between, items, tax_amounts, totals, keep, report, sources)
+    _split(between, items, tax_amounts, totals, keep, report, sources, taxed)
     keep("invoice_total", rows[end])
     report("invoice_total", CheckStatus.PASSED, rows[end].index,
-           f"stated {rows[end].value}, net total and the rows after it add up to it")
+           f"stated {rows[end].value}, net total and the rows after it add up to it",
+           rows[anchor:end + 1])
 
     after = rows[end + 1:]
     blank_after = any(i > rows[end].index for i in blanks)
     if blank_after:  # the last readable row may then not be the balance
         report("balance_due", CheckStatus.UNVERIFIED, None,
-               "a row below the invoice total has no figure")
+               "a row below the invoice total has no figure", rows[end:])
     elif after:
         *paid, balance = after
         keep("balance_due", balance)
@@ -132,7 +146,7 @@ def _read(rows: list[_Row], anchor: int, blanks: list[int], items: list[Item],
             totals.deposit = sum(row.value for row in paid)
         expected = rows[end].value + sum(row.value for row in paid)
         compare("balance_due", balance.index, _close(balance.value, expected),
-                f"stated {balance.value}, computed {expected}")
+                f"stated {balance.value}, computed {expected}", rows[end:])
     return totals, checks
 
 
@@ -148,7 +162,7 @@ def _invoice_total(rows: list[_Row], anchor: int, net: Decimal) -> int | None:
 
 
 def _split(between: list[_Row], items: list[Item], tax_amounts: list[Decimal], totals: Totals,
-           keep, report, sources: list[Source] | None):
+           keep, report, sources: list[Source] | None, taxed: list[Source]):
     """Say which rows between net and invoice total are tax, rounding and charges."""
     item_taxes = [item.tax_amount for item in items if item.tax_amount is not None]
     figures = tax_amounts or item_taxes
@@ -161,13 +175,14 @@ def _split(between: list[_Row], items: list[Item], tax_amounts: list[Decimal], t
         tax = min(matches, key=lambda row: abs(row.value - expected), default=None)
         if tax is None and expected:
             report("tax_total", CheckStatus.UNVERIFIED, None,
-                   f"no totals row equals the tax of {expected}")
+                   f"no totals row equals the tax of {expected}", between, taxed)
     elif len(between) == 1 and abs(between[0].value) > _ROUNDING:
         tax = between[0]  # nothing else says what the tax is
 
     if tax:
         keep("total_tax", tax)
-        report("tax_total", CheckStatus.PASSED, tax.index, f"total tax {tax.value}")
+        report("tax_total", CheckStatus.PASSED, tax.index, f"total tax {tax.value}",
+               [tax], taxed)
         candidates = between[between.index(tax) + 1:]
     else:
         candidates = between if len(between) == 1 else []
@@ -186,5 +201,14 @@ def _close(value: Decimal, expected: Decimal) -> bool:
     return abs(value - expected) <= _TOLERANCE
 
 
-def _check(rule: str, status: CheckStatus, row: int | None, detail: str) -> CheckResult:
-    return CheckResult(rule, status, None, row, detail)
+def _read_at(sources: list[Source] | None, positions: list[int]) -> list[Source]:
+    return [sources[i] for i in positions] if sources else []
+
+
+def _item_sources(items: list[Item], *names: str) -> list[Source]:
+    return [item.sources[name] for item in items for name in names if name in item.sources]
+
+
+def _check(rule: str, status: CheckStatus, row: int | None, detail: str,
+           figures: list[Source]) -> CheckResult:
+    return CheckResult(rule, status, None, row, detail, figures=tuple(figures))
