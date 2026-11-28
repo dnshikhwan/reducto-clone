@@ -66,6 +66,8 @@ def select_assets(with_glm: bool) -> list[Asset]:
 def default_home(env: Mapping[str, str]) -> Path:
     if env.get("INGEST_HOME"):
         return Path(env["INGEST_HOME"])
+    if not env.get("LOCALAPPDATA"):
+        raise SetupError("Windows only: LOCALAPPDATA is not set")
     return Path(env["LOCALAPPDATA"]) / "ingest"
 
 

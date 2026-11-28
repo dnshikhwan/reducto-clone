@@ -162,3 +162,10 @@ def test_main_runs_the_check(tmp_path, monkeypatch, extra, passed, code, checked
     monkeypatch.setattr(check_models, "check_all", lambda home, models: calls.append(models) or passed)
     assert sm.main(extra) == code
     assert calls == ([] if checked is None else [checked])
+
+
+def test_no_localappdata_is_a_message_not_a_crash(monkeypatch, capsys):
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+    monkeypatch.delenv("INGEST_HOME", raising=False)
+    assert sm.main(["--skip-check"]) == 1
+    assert "Windows only" in capsys.readouterr().out
