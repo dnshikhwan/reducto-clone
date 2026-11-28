@@ -26,6 +26,9 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
+          # Leave downloadable wheels out of the cache: with the CUDA wheels it was
+          # 2.8 GB, slower to restore than to download from PyPI again.
+          prune-cache: true
 
       - run: uv sync --locked
 
