@@ -1,10 +1,15 @@
 """Install llama.cpp and the local models into a folder outside the repository."""
+import argparse
 import hashlib
 import http.client
 import os
 import shutil
+import socket
+import subprocess
+import sys
 import urllib.request
-from collections.abc import Mapping
+import zipfile
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -95,3 +100,96 @@ def fetch(asset: Asset, target: Path, source: Path | None = None, open_url=urlli
     finally:
         part.unlink(missing_ok=True)
     return "copied" if found else "downloaded"
+
+
+def _marker(asset: Asset, home: Path) -> Path:
+    return home / asset.unzip_to / f".installed-{asset.sha256}"
+
+
+def is_installed(asset: Asset, home: Path) -> bool:
+    if not asset.unzip_to:
+        return matches(home / asset.dest, asset)
+    marker = _marker(asset, home)
+    if not marker.is_file():
+        return False
+    return all((marker.parent / name).exists() for name in marker.read_text(encoding="utf-8").splitlines())
+
+
+def _unpack(asset: Asset, home: Path) -> None:
+    archive = home / asset.dest
+    folder = home / asset.unzip_to
+    try:
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(folder)
+            names = z.namelist()
+        _marker(asset, home).write_text("\n".join(names), encoding="utf-8")
+        archive.unlink()
+    except (OSError, zipfile.BadZipFile) as e:
+        raise SetupError(f"Could not unpack {archive} (is llama-server still running?): {e}") from e
+
+
+def install(assets: list[Asset], home: Path, source: Path | None = None, open_url=urllib.request.urlopen) -> None:
+    for asset in assets:
+        name = asset.url.rsplit("/", 1)[-1]
+        if is_installed(asset, home):
+            print(f"{name}: already installed", flush=True)
+            continue
+        print(f"{name}: fetching {asset.size / 1e9:.2f} GB ...", flush=True)
+        result = fetch(asset, home / asset.dest, source, open_url)
+        if asset.unzip_to:
+            _unpack(asset, home)
+        print(f"{name}: {result}", flush=True)
+
+
+def has_nvidia_gpu() -> bool:
+    try:
+        return subprocess.run(["nvidia-smi", "-L"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def free_space(path: Path) -> int:
+    existing = next(p for p in (path, *path.parents) if p.exists())
+    return shutil.disk_usage(existing).free
+
+
+def preflight(assets: list[Asset], home: Path, platform: str = sys.platform,
+              gpu_ok: Callable[[], bool] = has_nvidia_gpu,
+              free_bytes: Callable[[Path], int] = free_space) -> None:
+    if platform != "win32":
+        raise SetupError("Windows only: the pinned llama.cpp build is a Windows build")
+    if not gpu_ok():
+        raise SetupError("No NVIDIA GPU found (nvidia-smi -L failed)")
+    # A zip needs room for itself and for its unpacked files.
+    needed = sum(a.size * (3 if a.unzip_to else 1) for a in assets if not is_installed(a, home))
+    if needed == 0:
+        return
+    free = free_bytes(home)
+    if free < needed:
+        raise SetupError(f"Not enough disk space in {home}: need {needed / 1e9:.1f} GB, "
+                         f"{free / 1e9:.1f} GB free")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Install llama.cpp and the local models.")
+    parser.add_argument("--from", dest="source", type=Path, help="copy matching files from this folder")
+    parser.add_argument("--with-glm", action="store_true", help="also install GLM-OCR")
+    parser.add_argument("--skip-check", action="store_true", help="do not start the models afterwards")
+    args = parser.parse_args(argv)
+    socket.setdefaulttimeout(60)  # a stalled download fails instead of hanging
+    try:
+        if args.source and not args.source.is_dir():
+            raise SetupError(f"--from folder does not exist: {args.source}")
+        home = default_home(os.environ)
+        assets = select_assets(args.with_glm)
+        print(f"Installing into {home}", flush=True)
+        preflight(assets, home)
+        install(assets, home, args.source)
+    except SetupError as e:
+        print(f"Setup failed: {e}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
