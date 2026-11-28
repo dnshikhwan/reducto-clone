@@ -131,8 +131,15 @@ def _read(rows: list[_Row], anchor: int, blanks: list[int], items: list[Item],
         elif paid:
             totals.deposit = sum(row.value for row in paid)
         expected = rows[end].value + sum(row.value for row in paid)
-        compare("balance_due", balance.index, _close(balance.value, expected),
-                f"stated {balance.value}, computed {expected}")
+        added = [row.value for row in paid if row.value > 0]
+        if added and _close(balance.value, expected):
+            # A deposit reduces the balance, so these rows may not be one: the rows may
+            # have been read from the wrong net total.
+            report("balance_due", CheckStatus.UNVERIFIED, balance.index,
+                   f"{added[0]} is added after the invoice total, not paid off it")
+        else:
+            compare("balance_due", balance.index, _close(balance.value, expected),
+                    f"stated {balance.value}, computed {expected}")
     return totals, checks
 
 
