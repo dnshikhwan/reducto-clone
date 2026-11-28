@@ -5,7 +5,7 @@ import pytest
 
 from invoice_fixture import LABELS, TABLES
 
-from ingest.invoice.items import read_items
+from ingest.invoice.items import _is_figure, read_items
 from ingest.invoice.labels import TableLabel
 from ingest.models import Box, Source, Table
 
@@ -180,7 +180,9 @@ def test_totals_under_a_titled_list_without_section_subtotals_are_trailing():
 
 
 def test_a_section_continues_onto_the_next_page():
-    tables = [Table([HEADER, ["PARTS"] * 5, ["1", "Bolt", "2", "5.00", "10.00"]], page=1),
+    # Docling may merge two neighbouring heading cells on one of the pages.
+    merged = ["No", "Description", "Qty", "", "Unit Price Amount"]
+    tables = [Table([merged, ["PARTS"] * 5, ["1", "Bolt", "2", "5.00", "10.00"]], page=1),
               Table([HEADER, ["2", "Nut", "1", "4.00", "4.00"], ["Parts total 14.00"] * 5], page=2)]
     labels = [item_label(["column_header", "section_title", "item"]),
               item_label(["column_header", "item", "section_subtotal"])]
@@ -279,3 +281,22 @@ def test_a_row_with_one_figure_labelled_as_the_heading_is_not_lost(text):
     read = [s.stated for s in got.subtotals] + [value for _, value in got.trailing]
     assert len(read) == 2
     assert got.unreadable == [] if text == "999.00" else got.unreadable[0][:2] == (1, 4)
+
+
+@pytest.mark.parametrize("text, unit", [
+    ("2 man-day", "man-day"), ("2 man-d ay", "man-d ay"),  # the second wrapped in its cell
+    ("2 sq. m", "sq. m"), ("2 kg/m", "kg/m")])
+def test_a_quantity_with_a_compound_unit_is_read(text, unit):
+    got = simple(["1", "Fitting", text, "5.00", "10.00"])
+    assert (got.items[0].qty, got.items[0].uom, got.unreadable) == (D("2"), unit, [])
+
+
+@pytest.mark.parametrize("text", ["2 year on site warranty", "2 x 5", "2O man-day"])
+def test_words_after_a_number_are_not_taken_for_a_unit(text):
+    got = simple(["1", "Fitting", text, "5.00", "10.00"])
+    assert got.items[0].qty is None and got.unreadable == [(0, 1, text)]
+
+
+def test_a_number_before_two_words_is_not_a_figure_by_itself():
+    # only a quantity column may hold a compound unit; elsewhere it is ordinary text
+    assert not _is_figure("3 year plan")
