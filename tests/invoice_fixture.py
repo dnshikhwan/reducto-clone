@@ -2,7 +2,7 @@
 import re
 
 from ingest.invoice.labels import TableLabel
-from ingest.models import Table
+from ingest.models import ParsedDocument, Table
 
 _HEADER = ["#", "SKU", "Description", "Qty UoM", "Unit Price", "Disc %", "Net Amt", "Tax", "Tax Amt"]
 
@@ -65,18 +65,34 @@ LABELS = [
 ]
 
 
+MARKDOWN = """## Kedai Contoh Sdn Bhd
+
+Tax invoice
+
+Bill to: Example Buyer Bhd
+"""
+NAMES = {"vendor": "Kedai Contoh Sdn Bhd", "customer": "Example Buyer Bhd"}
+
+
+def fixture_doc(markdown: str = MARKDOWN) -> ParsedDocument:
+    return ParsedDocument("invoice.pdf", markdown, TABLES, 2, {}, 0.0)
+
+
 def asked_rows(prompt: str) -> list[int]:
     return [int(n) for n in re.findall(r"^row (\d+):", prompt, re.MULTILINE)]
 
 
-def scripted(labels: list[TableLabel]):
-    """An `ask` that gives the answers in `labels`, which tables must be asked about in order."""
+def scripted(labels: list[TableLabel], names: dict[str, str] = NAMES):
+    """An `ask` that gives the answers in `labels`, which tables must be asked about in order,
+    and `names` when asked who the vendor and customer are."""
     remaining = iter(labels)
     current = None
 
     def ask(prompt: str, schema: dict) -> dict:
         nonlocal current
         properties = schema["properties"]
+        if "vendor" in properties:
+            return dict(names)
         if "role" in properties:
             current = next(remaining)
             return {"description": "some rows", "role": current.role}
