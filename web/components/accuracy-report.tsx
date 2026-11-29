@@ -1,7 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table,
   TableBody,
@@ -35,6 +38,31 @@ function formatVerifiedButWrong(report: Report): string {
   return `${wrongCount} of ${totalVerified} verified`;
 }
 
+const CAVEAT =
+  "These figures measure table reading and statuses, not whether fields such as vendor or PO number are right.";
+
+function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Card className="gap-1 p-4">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      {children}
+    </Card>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card className="gap-3 py-4">
+      <CardHeader className="px-4">
+        <CardTitle className="text-sm">
+          <h2>{title}</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="px-4">{children}</CardContent>
+    </Card>
+  );
+}
+
 export interface AccuracyScreenProps {
   reports: ReportListItem[];
   selectedName: string | null;
@@ -50,18 +78,16 @@ export function AccuracyView({
 }: AccuracyScreenProps) {
   if (reports.length === 0) {
     return (
-      <div className="space-y-3 rounded-lg border border-neutral-200 bg-white p-6 text-sm dark:border-neutral-800 dark:bg-neutral-900">
+      <Card className="gap-3 p-6 text-sm">
         <p className="font-medium">No accuracy reports found.</p>
-        <p className="text-neutral-600 dark:text-neutral-400">
+        <p className="text-muted-foreground">
           Generate one from the command line with{" "}
-          <code className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-xs dark:bg-neutral-800">
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
             uv run ingest evaluate data/synth --out out/report.json
           </code>
         </p>
-        <p className="text-xs text-neutral-500">
-          These figures measure table reading and statuses, not whether fields such as vendor or PO number are right.
-        </p>
-      </div>
+        <p className="text-xs text-muted-foreground">{CAVEAT}</p>
+      </Card>
     );
   }
 
@@ -83,82 +109,60 @@ export function AccuracyView({
       : [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2">
+    <Tabs value={selectedName ?? ""} onValueChange={(name) => onSelectReport?.(name)} className="gap-6">
+      <TabsList aria-label="Report" className="h-auto flex-wrap">
         {reports.map((item) => (
-          <button
-            key={item.name}
-            type="button"
-            onClick={() => onSelectReport?.(item.name)}
-            className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
-              selectedName === item.name
-                ? "border-neutral-900 bg-neutral-900 text-neutral-50 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
-                : "border-neutral-300 bg-white hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:bg-neutral-800"
-            }`}
-          >
+          <TabsTrigger key={item.name} value={item.name}>
             {item.name}
-          </button>
+          </TabsTrigger>
         ))}
-      </div>
+      </TabsList>
 
-      <div className="rounded-md border border-neutral-200 bg-neutral-100 p-3 text-xs text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
-        These figures measure table reading and statuses, not whether fields such as vendor or PO number are right.
-      </div>
+      <Alert role="note">
+        <AlertDescription>{CAVEAT}</AlertDescription>
+      </Alert>
 
       {report && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+        <TabsContent value={selectedName ?? ""} className="space-y-6">
+          <Card className="flex-row flex-wrap items-center justify-between gap-4 p-4">
             <div>
-              <div className="text-xs text-neutral-500">Dataset</div>
+              <div className="text-xs text-muted-foreground">Dataset</div>
               <div className="text-base font-semibold">{report.dataset}</div>
             </div>
             <div>
               {report.generated ? (
-                <Badge variant="warning">
-                  Generated documents: not accuracy on real invoices
-                </Badge>
+                <Badge variant="warning">Generated documents: not accuracy on real invoices</Badge>
               ) : (
                 <Badge variant="secondary">Not marked as generated</Badge>
               )}
             </div>
-          </div>
+          </Card>
 
           <div className="grid gap-4 sm:grid-cols-4">
-            <div className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-              <div className="text-xs text-neutral-500">Verified but wrong</div>
-              <div className="mt-1 text-lg font-semibold">
-                {formatVerifiedButWrong(report)}
-              </div>
-            </div>
-            <div className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-              <div className="text-xs text-neutral-500">Statuses</div>
-              <div className="mt-1 text-sm font-medium">
+            <Stat label="Verified but wrong">
+              <div className="text-lg font-semibold">{formatVerifiedButWrong(report)}</div>
+            </Stat>
+            <Stat label="Statuses">
+              <div className="text-sm font-medium">
                 verified: {report.summary.statuses?.verified ?? 0} · unverified:{" "}
                 {report.summary.statuses?.unverified ?? 0} · low_confidence:{" "}
                 {report.summary.statuses?.low_confidence ?? 0}
               </div>
-            </div>
-            <div className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-              <div className="text-xs text-neutral-500">Seconds per page</div>
-              <div className="mt-1 text-lg font-semibold">
+            </Stat>
+            <Stat label="Seconds per page">
+              <div className="text-lg font-semibold">
                 {report.summary.seconds_per_page !== null &&
                 report.summary.seconds_per_page !== undefined
                   ? `${report.summary.seconds_per_page.toFixed(2)} s`
                   : "–"}
               </div>
-            </div>
-            <div className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-              <div className="text-xs text-neutral-500">Parse errors</div>
-              <div className="mt-1 text-lg font-semibold">
-                {report.summary.errors}
-              </div>
-            </div>
+            </Stat>
+            <Stat label="Parse errors">
+              <div className="text-lg font-semibold">{report.summary.errors}</div>
+            </Stat>
           </div>
 
-          <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-            <h2 className="mb-3 text-sm font-semibold">
-              Cells correct and numbers found
-            </h2>
+          <Section title="Cells correct and numbers found">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -181,10 +185,9 @@ export function AccuracyView({
                 )}
               </TableBody>
             </Table>
-          </section>
+          </Section>
 
-          <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-            <h2 className="mb-3 text-sm font-semibold">Cases</h2>
+          <Section title="Cases">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -203,7 +206,7 @@ export function AccuracyView({
                     <TableCell className="font-medium">{c.id}</TableCell>
                     <TableCell>{c.variant}</TableCell>
                     <TableCell>{c.doc_type}</TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-normal">
                       {c.error ? `Error: ${c.error}` : c.status ?? "–"}
                     </TableCell>
                     <TableCell>
@@ -217,9 +220,9 @@ export function AccuracyView({
                 ))}
               </TableBody>
             </Table>
-          </section>
-        </div>
+          </Section>
+        </TabsContent>
       )}
-    </div>
+    </Tabs>
   );
 }

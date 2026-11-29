@@ -1,7 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { pageImageUrl, type Highlight } from "@/lib/api";
 
 export interface PageViewerProps {
@@ -25,7 +28,7 @@ export function PageViewer({
   const pageHighlights = highlights.filter((h) => h.page === currentPage);
 
   return (
-    <div className="space-y-3 rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+    <Card className="gap-3 p-4">
       <div className="flex items-center justify-between gap-2 text-sm">
         <span className="font-medium">
           Page {currentPage} of {totalPages}
@@ -39,7 +42,7 @@ export function PageViewer({
             onClick={() => onPageChange(currentPage - 1)}
             aria-label="Previous page"
           >
-            &lt; Prev
+            <ChevronLeftIcon /> Prev
           </Button>
           <Button
             type="button"
@@ -49,21 +52,18 @@ export function PageViewer({
             onClick={() => onPageChange(currentPage + 1)}
             aria-label="Next page"
           >
-            Next &gt;
+            Next <ChevronRightIcon />
           </Button>
         </div>
       </div>
 
       {positionUnknown && (
-        <div
-          role="status"
-          className="rounded-md border border-neutral-300 bg-neutral-100 px-3 py-2 text-xs text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
-        >
-          Position on the page is not known
-        </div>
+        <Alert role="status" className="py-2">
+          <AlertDescription className="text-xs">Position on the page is not known</AlertDescription>
+        </Alert>
       )}
 
-      <div className="relative w-full overflow-hidden rounded border border-neutral-200 bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-950">
+      <div className="relative w-full overflow-hidden rounded-md border bg-muted">
         {pageCount > 0 ? (
           <img
             src={pageImageUrl(jobId, currentPage)}
@@ -71,7 +71,7 @@ export function PageViewer({
             className="block h-auto w-full select-none"
           />
         ) : (
-          <div className="flex h-96 items-center justify-center text-sm text-neutral-500">
+          <div className="flex h-96 items-center justify-center text-sm text-muted-foreground">
             No rendered page image available
           </div>
         )}
@@ -94,6 +94,6 @@ export function PageViewer({
           />
         ))}
       </div>
-    </div>
+    </Card>
   );
 }

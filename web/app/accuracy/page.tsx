@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AccuracyView } from "@/components/accuracy-report";
 import { NavHeader } from "@/components/nav-header";
 import {
@@ -49,12 +50,9 @@ export default function AccuracyPage() {
       <NavHeader active="accuracy" title="Accuracy reports" />
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200"
-        >
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       <AccuracyView

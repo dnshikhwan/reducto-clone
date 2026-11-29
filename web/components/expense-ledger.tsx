@@ -4,6 +4,8 @@ import * as React from "react";
 import { ApprovalBadge, ApprovalControl } from "@/components/approval";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -48,7 +50,7 @@ function Verification({ item }: { item: ExpenseItem }) {
     <div className="space-y-1">
       <Badge variant={variant}>{item.verification_status}</Badge>
       {item.to_check > 0 && (
-        <div className="text-xs text-neutral-500">{item.to_check} to check</div>
+        <div className="text-xs text-muted-foreground">{item.to_check} to check</div>
       )}
     </div>
   );
@@ -73,13 +75,13 @@ export function ExpenseLedger({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">Expense ledger</h2>
         <div className="flex flex-wrap items-center gap-2">
-          <input
+          <Input
             type="search"
             aria-label="Search ledger"
             placeholder="Search number, vendor, PO, file"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-8 w-64 rounded-md border border-neutral-300 bg-transparent px-2 text-sm dark:border-neutral-700"
+            className="h-8 w-64"
           />
           <Button
             variant="outline"
@@ -91,7 +93,7 @@ export function ExpenseLedger({
           </Button>
         </div>
       </div>
-      <div className="rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+      <Card className="gap-0 overflow-hidden py-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -110,7 +112,7 @@ export function ExpenseLedger({
           <TableBody>
             {shown.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="text-center text-neutral-500">
+                <TableCell colSpan={10} className="text-center text-muted-foreground">
                   No invoices match
                 </TableCell>
               </TableRow>
@@ -119,7 +121,7 @@ export function ExpenseLedger({
               <TableRow key={item.job_id}>
                 <TableCell>
                   <div className="font-medium">{item.invoice_number ?? "–"}</div>
-                  <div className="max-w-40 truncate text-xs text-neutral-500" title={item.file_name}>
+                  <div className="max-w-40 truncate text-xs text-muted-foreground" title={item.file_name}>
                     {item.file_name}
                   </div>
                 </TableCell>
@@ -127,7 +129,7 @@ export function ExpenseLedger({
                   {item.invoice_date_iso}
                   {item.date_source === "uploaded" && (
                     <div
-                      className="text-xs text-neutral-500"
+                      className="text-xs text-muted-foreground"
                       title="No readable invoice date, so the upload date is shown"
                     >
                       upload date
@@ -160,19 +162,16 @@ export function ExpenseLedger({
                       disabled={savingId === item.job_id}
                       onChange={(status) => onSetApproval(item.job_id, status)}
                     />
-                    <a
-                      href={`/job/?id=${encodeURIComponent(item.job_id)}`}
-                      className="text-xs font-medium underline-offset-4 hover:underline"
-                    >
-                      View invoice
-                    </a>
+                    <Button asChild variant="link" size="xs" className="px-0">
+                      <a href={`/job/?id=${encodeURIComponent(item.job_id)}`}>View invoice</a>
+                    </Button>
                   </div>
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
-      </div>
+      </Card>
     </section>
   );
 }

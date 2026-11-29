@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { setQueuePaused, type State } from "@/lib/api";
 
 export interface GpuPanelProps {
@@ -31,9 +33,9 @@ export function GpuPanel({ state, onStateChange }: GpuPanelProps) {
 
   if (!state) {
     return (
-      <div className="flex items-center justify-between rounded-lg border border-neutral-200 px-4 py-3 text-sm dark:border-neutral-800">
+      <Card className="px-4 py-3 text-sm">
         <span>GPU: loading state…</span>
-      </div>
+      </Card>
     );
   }
 
@@ -60,14 +62,18 @@ export function GpuPanel({ state, onStateChange }: GpuPanelProps) {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm dark:border-neutral-800 dark:bg-neutral-900">
-      <div className="flex flex-wrap items-center gap-3">
+    <Card className="flex-row flex-wrap items-center justify-between gap-4 px-4 py-3 text-sm">
+      <div className="flex flex-col gap-1.5">
         <span className="font-medium">
           GPU: {formatModelState(state.model)} · {memoryText}
         </span>
-        <span className="text-xs text-neutral-500 dark:text-neutral-400">
-          Vision model: {state.vision_model}
-        </span>
+        {state.gpu && state.gpu.total_mib > 0 && (
+          <Progress
+            aria-label="GPU memory used"
+            value={(state.gpu.used_mib / state.gpu.total_mib) * 100}
+          />
+        )}
+        <span className="text-xs text-muted-foreground">Vision model: {state.vision_model}</span>
       </div>
       <Button
         variant={state.paused || state.pausing ? "default" : "outline"}
@@ -77,6 +83,6 @@ export function GpuPanel({ state, onStateChange }: GpuPanelProps) {
       >
         {buttonLabel}
       </Button>
-    </div>
+    </Card>
   );
 }

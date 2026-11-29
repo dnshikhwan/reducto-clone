@@ -2,7 +2,20 @@
 
 import * as React from "react";
 import { ApprovalBadge } from "@/components/approval";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -77,11 +90,6 @@ export function JobList({ jobs, onRefresh }: JobListProps) {
   }
 
   async function handleDelete(job: Job) {
-    if (typeof window !== "undefined" && typeof window.confirm === "function") {
-      if (!window.confirm(`Delete "${job.name}" and its files from this PC?`)) {
-        return;
-      }
-    }
     setError(null);
     try {
       await deleteJob(job.id);
@@ -93,20 +101,20 @@ export function JobList({ jobs, onRefresh }: JobListProps) {
 
   if (jobs.length === 0) {
     return (
-      <div className="rounded-lg border border-neutral-200 p-8 text-center text-sm text-neutral-500 dark:border-neutral-800">
+      <Card className="p-8 text-center text-sm text-muted-foreground">
         No invoices uploaded yet. Drop a PDF, PNG or JPEG above to begin.
-      </div>
+      </Card>
     );
   }
 
   return (
     <div className="space-y-2">
       {error && (
-        <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
-      <div className="rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+      <Card className="gap-0 overflow-hidden py-0">
         <Table>
           <TableHeader>
             <TableRow>
@@ -124,16 +132,13 @@ export function JobList({ jobs, onRefresh }: JobListProps) {
                 (job.state === "done" && job.model_error !== null);
               return (
                 <TableRow key={job.id}>
-                  <TableCell className="font-medium">
-                    <a
-                      href={`/job/?id=${encodeURIComponent(job.id)}`}
-                      className="underline-offset-4 hover:underline"
-                    >
-                      {job.name}
-                    </a>
+                  <TableCell className="font-medium whitespace-normal">
+                    <Button asChild variant="link" size="sm" className="h-auto px-0 text-left break-all whitespace-normal">
+                      <a href={`/job/?id=${encodeURIComponent(job.id)}`}>{job.name}</a>
+                    </Button>
                   </TableCell>
-                  <TableCell>{formatState(job)}</TableCell>
-                  <TableCell>{formatResult(job)}</TableCell>
+                  <TableCell className="whitespace-normal">{formatState(job)}</TableCell>
+                  <TableCell className="whitespace-normal">{formatResult(job)}</TableCell>
                   <TableCell>
                     {job.state === "done" ? <ApprovalBadge status={job.approval_status} /> : "–"}
                   </TableCell>
@@ -148,14 +153,30 @@ export function JobList({ jobs, onRefresh }: JobListProps) {
                           Retry
                         </Button>
                       )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={job.state === "running"}
-                        onClick={() => void handleDelete(job)}
-                      >
-                        Delete
-                      </Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="ghost" size="sm" disabled={job.state === "running"}>
+                            Delete
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete &quot;{job.name}&quot;?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              The invoice and its files are removed from this PC.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              variant="destructive"
+                              onClick={() => void handleDelete(job)}
+                            >
+                              Delete invoice
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -163,7 +184,7 @@ export function JobList({ jobs, onRefresh }: JobListProps) {
             })}
           </TableBody>
         </Table>
-      </div>
+      </Card>
     </div>
   );
 }

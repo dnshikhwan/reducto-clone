@@ -2,7 +2,11 @@
 
 import * as React from "react";
 import { Upload } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { uploadJob, type Job } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export interface UploadBoxProps {
   onUploaded?: (jobs: Job[]) => void;
@@ -50,9 +54,8 @@ export function UploadBox({ onUploaded }: UploadBoxProps) {
 
   return (
     <div className="space-y-2">
-      <div
-        role="button"
-        tabIndex={0}
+      <Card
+        role="group"
         aria-label="Drop PDF, PNG or JPEG files here to upload"
         onDragOver={(e) => {
           e.preventDefault();
@@ -60,47 +63,51 @@ export function UploadBox({ onUploaded }: UploadBoxProps) {
         }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
+        // the button's own click arrives here too
         onClick={() => inputRef.current?.click()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            inputRef.current?.click();
-          }
-        }}
-        className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors ${
-          dragging
-            ? "border-neutral-900 bg-neutral-100 dark:border-neutral-100 dark:bg-neutral-800"
-            : "border-neutral-300 hover:border-neutral-400 dark:border-neutral-700 dark:hover:border-neutral-600"
-        }`}
+        className={cn(
+          "cursor-pointer items-center gap-2 border-2 border-dashed p-6 text-center transition-colors hover:border-ring",
+          dragging && "border-primary bg-accent"
+        )}
       >
-        <Upload className="mb-2 h-6 w-6 text-neutral-500" />
+        <Upload className="h-6 w-6 text-muted-foreground" />
         <p className="text-sm font-medium">
           {uploading ? "Uploading…" : "Drop PDF, PNG or JPEG invoice files here, or click to browse"}
         </p>
-        <p className="mt-1 text-xs text-neutral-500">Up to 50 MB per file · Runs locally one at a time</p>
-        <input
-          ref={inputRef}
-          type="file"
-          multiple
-          accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
-          data-testid="file-input"
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files) {
-              void handleFiles(e.target.files);
-              e.target.value = "";
-            }
-          }}
-        />
-      </div>
+        <p className="text-xs text-muted-foreground">
+          Up to 50 MB per file · Runs locally one at a time
+        </p>
+        <Button type="button" variant="outline" size="sm">
+          Browse files
+        </Button>
+      </Card>
+      {/* outside the card, so that opening the picker does not click the card again */}
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+        data-testid="file-input"
+        aria-hidden="true"
+        tabIndex={-1}
+        className="sr-only"
+        onChange={(e) => {
+          if (e.target.files) {
+            void handleFiles(e.target.files);
+            e.target.value = "";
+          }
+        }}
+      />
       {errors.length > 0 && (
-        <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">
-          <ul className="list-disc pl-4 space-y-1">
-            {errors.map((err, idx) => (
-              <li key={idx}>{err}</li>
-            ))}
-          </ul>
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>
+            <ul className="list-disc space-y-1 pl-4">
+              {errors.map((err, idx) => (
+                <li key={idx}>{err}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
       )}
     </div>
   );

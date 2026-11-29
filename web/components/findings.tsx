@@ -1,7 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Finding, View } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export interface FindingsProps {
   findings: View["findings"];
@@ -28,41 +31,45 @@ export function Findings({
       {SECTIONS.map(({ key, title }) => {
         const items = findings[key];
         return (
-          <section
-            key={key}
-            className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
-          >
-            <h2 className="text-sm font-semibold tracking-tight">{title}</h2>
-            {items.length === 0 ? (
-              <p className="mt-1 text-xs text-neutral-500">None</p>
-            ) : (
-              <ul className="mt-2 space-y-1.5">
-                {items.map((item, idx) => {
-                  const isSelected = selectedFinding === item;
-                  return (
-                    <li key={idx}>
-                      <button
-                        type="button"
-                        onClick={() => onSelectFinding(item)}
-                        className={`w-full rounded-md border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
-                          isSelected
-                            ? "border-neutral-900 bg-neutral-100 dark:border-neutral-100 dark:bg-neutral-800"
-                            : "border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50"
-                        }`}
-                      >
-                        <div className="font-medium">{item.text}</div>
-                        {item.detail && (
-                          <div className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                            {item.detail}
-                          </div>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+          <Card key={key} className="gap-2 py-4">
+            <CardHeader className="px-4">
+              <CardTitle className="text-sm">
+                <h2>{title}</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-4">
+              {items.length === 0 ? (
+                <p className="text-xs text-muted-foreground">None</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {items.map((item, idx) => {
+                    const isSelected = selectedFinding === item;
+                    return (
+                      <li key={idx}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          aria-pressed={isSelected}
+                          onClick={() => onSelectFinding(item)}
+                          className={cn(
+                            "h-auto w-full flex-col items-start gap-0.5 py-2 text-left whitespace-normal",
+                            isSelected && "border-primary bg-accent dark:border-primary dark:bg-accent"
+                          )}
+                        >
+                          <span>{item.text}</span>
+                          {item.detail && (
+                            <span className="text-xs font-normal text-muted-foreground">
+                              {item.detail}
+                            </span>
+                          )}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
         );
       })}
     </div>
