@@ -30,6 +30,7 @@ function makeJob(overrides: Partial<api.Job>): api.Job {
     to_check: 0,
     model_error: null,
     error: null,
+    approval_status: "pending",
     ...overrides,
   };
 }

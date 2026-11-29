@@ -55,6 +55,8 @@ export interface View {
   raw_tables: string[][][];
 }
 
+export type ApprovalStatus = "pending" | "approved" | "rejected";
+
 export interface Job {
   id: string;
   name: string;
@@ -67,6 +69,7 @@ export interface Job {
   to_check: number | null;
   model_error: string | null;
   error: string | null;
+  approval_status: ApprovalStatus;
   pages?: number;
   view?: View | null;
 }
@@ -196,4 +199,64 @@ export async function listReports(): Promise<ReportListItem[]> {
 export async function getReport(name: string): Promise<Report> {
   const res = await fetch(`/api/reports/${encodeURIComponent(name)}`);
   return handleResponse<Report>(res);
+}
+
+export async function updateJobApproval(id: string, status: ApprovalStatus): Promise<Job> {
+  const res = await fetch(`/api/jobs/${encodeURIComponent(id)}/approval`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ approval_status: status }),
+  });
+  return handleResponse<Job>(res);
+}
+
+export interface ExpenseCategory {
+  name: string;
+  amount: number;
+}
+
+export interface ExpenseItem {
+  job_id: string;
+  file_name: string;
+  queued_at: number;
+  verification_status: string;
+  to_check: number;
+  needs_review: boolean;
+  approval_status: ApprovalStatus;
+  invoice_number: string | null;
+  vendor: string | null;
+  customer: string | null;
+  po_number: string | null;
+  invoice_date_raw: string | null;
+  invoice_date_iso: string;
+  month: string;
+  date_source: "invoice" | "uploaded";
+  currency: string;
+  net_total: number | null;
+  total_tax: number | null;
+  invoice_total: number | null;
+  discounts: number | null;
+  charges_total: number | null;
+  categories: ExpenseCategory[];
+}
+
+export interface CurrencySummary {
+  code: string;
+  count: number;
+  total_spend: number;
+  net_total: number;
+  total_tax: number;
+  missing_total: number;
+  pending: number;
+  needs_review: number;
+}
+
+export interface ExpenseReport {
+  currencies: CurrencySummary[];
+  items: ExpenseItem[];
+}
+
+export async function fetchFinanceExpenses(): Promise<ExpenseReport> {
+  const res = await fetch("/api/finance/expenses");
+  return handleResponse<ExpenseReport>(res);
 }

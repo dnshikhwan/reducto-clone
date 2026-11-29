@@ -4,6 +4,7 @@ import * as React from "react";
 import { UploadBox } from "@/components/upload-box";
 import { GpuPanel } from "@/components/gpu-panel";
 import { JobList } from "@/components/job-list";
+import { NavHeader } from "@/components/nav-header";
 import { getState, listJobs, type Job, type State } from "@/lib/api";
 
 export default function DashboardPage() {
@@ -32,20 +33,11 @@ export default function DashboardPage() {
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Invoices</h1>
-          <p className="text-sm text-neutral-500 dark:text-neutral-400">
-            Upload an invoice to see what is not found, does not add up or could not be checked
-          </p>
-        </div>
-        <a
-          href="/accuracy/"
-          className="text-sm font-medium underline-offset-4 hover:underline"
-        >
-          Accuracy →
-        </a>
-      </header>
+      <NavHeader
+        active="upload"
+        title="Invoices"
+        description="Upload an invoice to see what is not found, does not add up or could not be checked"
+      />
 
       {unreachable && (
         <div

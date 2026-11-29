@@ -1,5 +1,8 @@
 """Build the dashboard result view: findings, figure outcomes, and page highlights."""
+from collections import Counter
+
 from ingest.invoice.completeness import OPTIONAL, REQUIRED, missing_fields
+from ingest.numbers import mark_before
 from ingest.web.facts import Cell, Check, Facts, PageBox, Value
 
 _DOCUMENT_FIELDS: tuple[tuple[str, str], ...] = (
@@ -160,6 +163,23 @@ def _label_for_id(value: Value) -> str:
     if len(parts) == 3 and parts[0] == "tax_summary":
         return _TAX_FIELD_LABELS.get(parts[2], parts[2].replace("_", " ").capitalize())
     return parts[-1].replace("_", " ").capitalize()
+
+
+def _currency_mark(facts: Facts) -> str | None:
+    """The currency mark most often printed with the money figures. The stored figures lose
+    it, and not every invoice has a currency field."""
+    found: Counter[str] = Counter()
+    for value in facts.values:
+        money = value.id.startswith(("totals.", "charges.")) or value.id.endswith(
+            (".unit_price", ".net_amount", ".tax_amount"))
+        if not money or not value.text or value.cell is None:
+            continue
+        t, r, c = value.cell
+        if t < len(facts.raw_tables) and r < len(facts.raw_tables[t]) and (
+                c < len(facts.raw_tables[t][r])):
+            if mark := mark_before(value.text, facts.raw_tables[t][r][c]):
+                found[mark] += 1
+    return found.most_common(1)[0][0] if found else None
 
 
 def build_view(facts: Facts) -> dict:
@@ -325,6 +345,7 @@ def build_view(facts: Facts) -> dict:
         "status": facts.status,
         "model_error": facts.model_error,
         "to_check": to_check,
+        "currency_mark": _currency_mark(facts),
         "findings": {
             "not_found": not_found,
             "doesnt_add_up": doesnt_add_up,

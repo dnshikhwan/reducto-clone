@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _HEX_ID = re.compile(r"^[0-9a-f]{32}$")
+APPROVAL_STATUSES = ("pending", "approved", "rejected")
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class Job:
     status: str | None
     to_check: int | None
     model_error: str | None
+    approval_status: str = "pending"
 
 
 class JobStore:
@@ -70,6 +72,14 @@ class JobStore:
                     value TEXT NOT NULL
                 )
             """)
+            # Added after the first release: databases made before it are upgraded in place.
+            conn.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+            if "approval_status" not in columns:
+                conn.execute(
+                    "ALTER TABLE jobs ADD COLUMN approval_status TEXT NOT NULL DEFAULT 'pending'"
+                )
+            conn.execute("COMMIT")
 
     def _row_to_job(self, row: sqlite3.Row) -> Job:
         return Job(
@@ -86,6 +96,7 @@ class JobStore:
             status=row["status"],
             to_check=row["to_check"],
             model_error=row["model_error"],
+            approval_status=row["approval_status"],
         )
 
     def folder(self, job_id: str) -> Path:
@@ -213,6 +224,17 @@ class JobStore:
                 (now, error, job_id),
             )
 
+    def set_approval(self, job_id: str, approval_status: str) -> Job | None:
+        """Record a decision on a finished job; None if no finished job has this id."""
+        if approval_status not in APPROVAL_STATUSES:
+            raise ValueError(f"Invalid approval status: {approval_status!r}")
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE jobs SET approval_status = ? WHERE id = ? AND state = 'done'",
+                (approval_status, job_id),
+            )
+        return self.get(job_id) if cur.rowcount else None
+
     def retry(self, job_id: str) -> bool:
         now = time.time()
         with self._connect() as conn:
@@ -223,7 +245,8 @@ class JobStore:
                 UPDATE jobs
                 SET state = 'queued', queue_seq = ?, stage = NULL, questions = 0,
                     queued_at = ?, started_at = NULL, finished_at = NULL,
-                    error = NULL, status = NULL, to_check = NULL, model_error = NULL
+                    error = NULL, status = NULL, to_check = NULL, model_error = NULL,
+                    approval_status = 'pending'
                 WHERE id = ?
                   AND (state = 'failed' OR (state = 'done' AND model_error IS NOT NULL))
                 """,

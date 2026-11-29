@@ -1,4 +1,6 @@
+import contextlib
 import shutil
+import sqlite3
 
 import pytest
 
@@ -114,3 +116,62 @@ def test_paused_survives_reopening(tmp_path):
     assert s2.paused is True
     s2.paused = False
     assert JobStore(root).paused is False
+
+
+def _columns(root):
+    with contextlib.closing(sqlite3.connect(root / "jobs.db")) as conn:
+        return [row[1] for row in conn.execute("PRAGMA table_info(jobs)")]
+
+
+def test_an_older_database_gains_pending_approval_and_keeps_its_jobs(tmp_path):
+    root = tmp_path / "jobs"
+    first = JobStore(root).add("old.pdf", ".pdf", b"%PDF-1")
+    with contextlib.closing(sqlite3.connect(root / "jobs.db")) as conn:
+        conn.execute("ALTER TABLE jobs DROP COLUMN approval_status")
+        conn.commit()
+    assert "approval_status" not in _columns(root)
+
+    upgraded = JobStore(root)
+    JobStore(root)  # opening again must not try to add the column twice
+
+    assert _columns(root).count("approval_status") == 1
+    job = upgraded.get(first.id)
+    assert job.name == "old.pdf" and job.approval_status == "pending"
+
+
+def done_job(store):
+    job = store.add("a.pdf", ".pdf", b"%PDF-1")
+    store.claim_next()
+    store.finish(job.id, {"status": "verified", "to_check": 0, "model_error": None})
+    return job
+
+
+def test_a_finished_job_can_be_approved_rejected_and_reopened(store, tmp_path):
+    job = done_job(store)
+    assert store.get(job.id).approval_status == "pending"
+    for status in ("approved", "rejected", "pending", "approved"):
+        assert store.set_approval(job.id, status).approval_status == status
+    assert JobStore(store.root).get(job.id).approval_status == "approved"
+
+
+def test_an_unknown_approval_status_is_refused(store):
+    job = done_job(store)
+    with pytest.raises(ValueError):
+        store.set_approval(job.id, "paid")
+    assert store.get(job.id).approval_status == "pending"
+
+
+def test_only_a_finished_job_can_be_decided_on(store):
+    queued = store.add("a.pdf", ".pdf", b"%PDF-1")
+    assert store.set_approval(queued.id, "approved") is None
+    assert store.set_approval("0" * 32, "approved") is None
+    assert store.get(queued.id).approval_status == "pending"
+
+
+def test_retry_discards_the_decision_made_on_the_old_result(store):
+    job = store.add("a.pdf", ".pdf", b"%PDF-1")
+    store.claim_next()
+    store.finish(job.id, {"status": "unverified", "to_check": 1, "model_error": "no model"})
+    store.set_approval(job.id, "approved")
+    assert store.retry(job.id)
+    assert store.get(job.id).approval_status == "pending"

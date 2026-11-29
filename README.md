@@ -49,6 +49,7 @@ Numbers with common currency symbols or codes — such as `RM 99.00`, `$380.00`,
 | Statement total-row checks and result statuses | Built |
 | Invoice labelling, whole-document checks and standard form (`ingest.invoice`) | Built |
 | Local web dashboard (`ingest serve`: upload, queue, GPU/model state, page highlights, accuracy view) | Built |
+| Finance expense dashboard (approval status, per-currency totals, charts, ledger, CSV export) | Built |
 | Local model setup script and `llama-server` client (`ingest.llm`) | Built (Qwen3.5 4B used by invoice checking) |
 | Test-set generator and accuracy report | Built |
 | Reader for PaddleOCR-VL table output (`ingest.otsl`) | Built, not yet connected to a model |
@@ -103,7 +104,33 @@ This starts the dashboard at `http://127.0.0.1:8000` (use `--port` to change the
 - **Upload and queue:** Drop PDF, PNG or JPEG invoices (up to 50 MB each). Jobs run one at a time so only one model is loaded on the GPU.
 - **Pause queue:** Stops new jobs from starting (after any running job finishes) and unloads the Qwen model to free GPU memory.
 - **Result view:** Lists what is **Not found** (required fields: invoice number, invoice date, vendor, grand total; plus optional PO number, which is shown when missing but not counted in "things to check"), **Doesn't add up**, and **Couldn't be checked**, beside the rendered source page with clickable figure highlights.
+- **Approval:** A finished invoice is **Pending** until someone marks it **Approved** or **Rejected**, either on the result view or in the finance ledger. Retrying a job puts it back to Pending, because the result it was decided on is replaced.
 - **Where job files live:** Uploaded files, rendered page images, result JSON and `jobs.db` are stored in `%LOCALAPPDATA%\ingest\jobs\` (or `%INGEST_HOME%\jobs\` when `INGEST_HOME` is set), never inside the git repository. Files remain on local disk until you delete the job in the dashboard.
+
+### Admin upload and finance expenses
+
+The dashboard has three tabs. There are no user accounts: the tabs separate two jobs, not two sets of permissions.
+
+1. **Admin / Upload** (`/`): upload invoices, watch the queue, open a result to compare the findings with the page, and optionally approve or reject it there.
+2. **Finance / Expenses** (`/finance`): spending across every finished invoice.
+3. **Accuracy** (`/accuracy`): the accuracy reports.
+
+On **Finance / Expenses**:
+
+- Pick a currency. Amounts in different currencies are never added together, and none are converted.
+- Filter by verification (verified, or needs review), approval, invoice date range and vendor. The cards, charts and ledger all follow the filters.
+- Cards show total spend (with its verified and needs-review shares), net and tax, invoice count and average, and how many await approval or review.
+- Charts show monthly spend (net, tax and the rest of the grand total), spend by vendor, spend by line-item section, and net against tax, charges and discounts. They are plain SVG drawn in the browser; nothing is loaded from outside your PC.
+- The ledger can be searched, has Approve / Reject / Pending buttons, links to each invoice's result view, and **Export CSV** downloads the rows it is showing as `expenses-<currency>-<date>.csv`.
+
+How the figures are derived:
+
+- **Amounts** are the printed ones. A figure that was not read is left out, not calculated; the total spend card says how many invoices have no grand total. Rejected invoices are included until you filter them out, and the card says how much they amount to.
+- **Date:** the invoice date, in English or Malay (`27 Nov 2026`, `January 25, 2016`, `31 Disember 2026`, `25/01/2016`). Numbers are read day first unless only month first is possible. With no readable date, the upload date is used and the ledger says so.
+- **Currency:** the invoice's currency field, or else the mark printed with its figures (`RM`, `$`, `S$`, `€`, `£` and others). A bare `$` is taken as USD. With neither, the invoice is listed under **Unknown**.
+- **Needs review:** the status is not `verified`, or there is at least one thing to check.
+
+The same data is available as JSON from `GET /api/finance/expenses`, and a decision is set with `PATCH /api/jobs/{job_id}/approval` and a body such as `{"approval_status": "approved"}`.
 
 ### Command line
 
@@ -222,6 +249,8 @@ What invoice and statement checking and the dashboard do **not** cover:
 - **Statements with unlabelled results** such as "Gross profit" may be marked `unverified` or `low_confidence`, and any extra table in a statement with nothing to add up makes the statement `unverified`.
 - **Tables Docling reads badly** stay `unverified` or `low_confidence` until the vision-model fallback is built.
 - **GPU contention and force-kill.** Running `ingest parse` or a hand-started `llama-server` while the dashboard worker is running can exhaust GPU memory (the job then finishes as `unverified` with "model unavailable"). If the dashboard server is force-killed, `llama-server` may remain running and holding GPU memory.
+- **Approval is a label, not a control.** The dashboard has no sign-in, so it does not record who decided or when, keeps no history, and does not stop an invoice that needs review from being approved.
+- **Finance figures are only as good as the reading.** Dates, vendor names and currencies are not verified, the same invoice uploaded twice is counted twice, and a credit note is counted as the sign printed on it.
 - **Accuracy reports** measure table reading and statuses, not whether invoice fields such as vendor or PO number are right.
 
 ## Local models
@@ -240,7 +269,8 @@ This installs PaddleOCR-VL-1.6 and Qwen3.5 4B; add `--with-glm` for GLM-OCR, the
 - Read invoice number, date and PO number from ordinary page text as well as detail tables
 - Local vision-model fallback for failed pages and tables
 - More statement checks: assets = liabilities + equity, empty-cell ratio, Docling confidence
-- Editing, marking as reviewed, or exporting invoice results in the dashboard
+- Editing invoice results in the dashboard, and spotting duplicate uploads
+- An approval history with who decided and when
 
 ## Project layout
 
@@ -259,7 +289,8 @@ src/ingest/
     verify.py   whole-invoice checks, figure coverage and status
     form.py     standard invoice JSON form
     completeness.py required and optional invoice fields
-  web/          FastAPI server, SQLite job store, worker queue, page renderer, result view
+  web/          FastAPI server, SQLite job store, worker queue, page renderer, result view,
+                finance expense records
   otsl.py       PaddleOCR-VL table text → rows
   dataset.py    generated test documents with answers
   scoring.py    table accuracy

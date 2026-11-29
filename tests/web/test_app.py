@@ -125,3 +125,64 @@ def test_missing_site_says_how_to_build(client):
     res = client.get("/")
     assert res.status_code == 200
     assert "npm run build" in res.text
+
+
+def finished_job(store, status="verified"):
+    job = store.add("a.pdf", ".pdf", b"%PDF-1")
+    store.claim_next()
+    store.finish(job.id, {"status": status, "to_check": 0, "model_error": None})
+    return job
+
+
+def decide(client, job_id, status, **kwargs):
+    return client.patch(f"/api/jobs/{job_id}/approval", json={"approval_status": status}, **kwargs)
+
+
+def test_every_job_payload_carries_its_approval_status(client, store):
+    job = finished_job(store)
+    assert client.get("/api/jobs").json()[0]["approval_status"] == "pending"
+    assert client.get(f"/api/jobs/{job.id}").json()["approval_status"] == "pending"
+
+
+@pytest.mark.parametrize("status", ["approved", "rejected", "pending"])
+def test_approval_can_be_set(client, store, status):
+    job = finished_job(store)
+    res = decide(client, job.id, status)
+    assert res.status_code == 200
+    assert res.json()["id"] == job.id and res.json()["approval_status"] == status
+    assert store.get(job.id).approval_status == status
+
+
+@pytest.mark.parametrize("body", [{"approval_status": "paid"}, {"approval_status": None}, {}])
+def test_an_unknown_approval_value_is_refused(client, store, body):
+    job = finished_job(store)
+    assert client.patch(f"/api/jobs/{job.id}/approval", json=body).status_code == 422
+    assert store.get(job.id).approval_status == "pending"
+
+
+def test_approving_a_missing_job_is_404(client):
+    assert decide(client, "0" * 32, "approved").status_code == 404
+
+
+def test_an_unfinished_job_cannot_be_approved(client, store):
+    job = store.add("a.pdf", ".pdf", b"%PDF-1")
+    assert decide(client, job.id, "approved").status_code == 409
+    assert store.get(job.id).approval_status == "pending"
+
+
+def test_a_foreign_origin_cannot_approve(client, store):
+    job = finished_job(store)
+    res = decide(client, job.id, "approved", headers={"origin": "http://evil.example"})
+    assert res.status_code == 403
+    assert store.get(job.id).approval_status == "pending"
+
+
+def test_finance_expenses_follow_approval_decisions(client, store):
+    assert client.get("/api/finance/expenses").json() == {"currencies": [], "items": []}
+    job = finished_job(store)
+    decide(client, job.id, "rejected")
+
+    body = client.get("/api/finance/expenses").json()
+
+    assert [(i["job_id"], i["approval_status"]) for i in body["items"]] == [(job.id, "rejected")]
+    assert body["currencies"][0]["code"] == "UNSPECIFIED"

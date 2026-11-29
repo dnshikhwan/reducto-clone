@@ -40,3 +40,16 @@ def parse_number(text: str) -> Decimal | None:
         return None
     number = Decimal(value.replace(",", ""))
     return -number if negative else number
+
+
+def mark_before(figure: str, printed: str) -> str | None:
+    """The currency mark that `printed` shows just before `figure`, a figure as stored."""
+    digits = figure.strip(" -()").replace(",", "")
+    if not digits[:1].isdigit():
+        return None
+    match = re.search(
+        rf"({CURRENCY})\s*[-(]?\s*{re.escape(digits)}(?!\.?\d)",
+        printed.replace(",", ""),
+        re.IGNORECASE,
+    )
+    return match.group(1) if match else None
