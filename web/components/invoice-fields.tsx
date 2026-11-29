@@ -1,11 +1,21 @@
 "use client";
 
 import * as React from "react";
+import { ApprovalControl } from "@/components/approval";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageViewer } from "@/components/page-viewer";
 import { Findings } from "@/components/findings";
-import type { Finding, Highlight, Job, LineItemGroup, Outcome, Value, View } from "@/lib/api";
+import type {
+  ApprovalStatus,
+  Finding,
+  Highlight,
+  Job,
+  LineItemGroup,
+  Outcome,
+  Value,
+  View,
+} from "@/lib/api";
 
 export interface InvoiceFieldsProps {
   view: View;
@@ -242,9 +252,13 @@ export function InvoiceFields({
 export function ResultView({
   job,
   onRetry,
+  onSetApproval,
+  savingApproval = false,
 }: {
   job: Job;
   onRetry?: () => void;
+  onSetApproval?: (status: ApprovalStatus) => void;
+  savingApproval?: boolean;
 }) {
   const [currentPage, setCurrentPage] = React.useState(1);
   const [highlights, setHighlights] = React.useState<Highlight[]>([]);
@@ -328,11 +342,20 @@ export function ResultView({
             </p>
           )}
         </div>
-        {view.model_error && onRetry && (
-          <Button variant="outline" size="sm" onClick={onRetry}>
-            Retry
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {job.state === "done" && onSetApproval && (
+            <ApprovalControl
+              status={job.approval_status}
+              onChange={onSetApproval}
+              disabled={savingApproval}
+            />
+          )}
+          {view.model_error && onRetry && (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              Retry
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-6 min-[900px]:grid-cols-2 min-[900px]:items-start">

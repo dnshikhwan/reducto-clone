@@ -125,6 +125,7 @@ function makeJob(viewOverrides: Partial<View> = {}): Job {
     to_check: 2,
     model_error: null,
     error: null,
+    approval_status: "pending",
     pages: 2,
     view: makeView(viewOverrides),
   };

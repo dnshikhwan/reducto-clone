@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ApprovalBadge } from "@/components/approval";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -112,6 +113,7 @@ export function JobList({ jobs, onRefresh }: JobListProps) {
               <TableHead>File</TableHead>
               <TableHead>State</TableHead>
               <TableHead>Result</TableHead>
+              <TableHead>Approval</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -132,6 +134,9 @@ export function JobList({ jobs, onRefresh }: JobListProps) {
                   </TableCell>
                   <TableCell>{formatState(job)}</TableCell>
                   <TableCell>{formatResult(job)}</TableCell>
+                  <TableCell>
+                    {job.state === "done" ? <ApprovalBadge status={job.approval_status} /> : "–"}
+                  </TableCell>
                   <TableCell className="text-right">
                     <div className="inline-flex items-center gap-2">
                       {canRetry && (

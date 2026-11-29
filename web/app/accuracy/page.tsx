@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { AccuracyView } from "@/components/accuracy-report";
+import { NavHeader } from "@/components/nav-header";
 import {
   getReport,
   listReports,
@@ -45,21 +46,7 @@ export default function AccuracyPage() {
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <nav className="mb-1">
-            <a
-              href="/"
-              className="text-sm font-medium underline-offset-4 hover:underline"
-            >
-              ← Back to invoices
-            </a>
-          </nav>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Accuracy reports
-          </h1>
-        </div>
-      </header>
+      <NavHeader active="accuracy" title="Accuracy reports" />
 
       {error && (
         <div

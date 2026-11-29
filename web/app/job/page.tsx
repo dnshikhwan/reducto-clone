@@ -4,13 +4,15 @@ import * as React from "react";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { ResultView } from "@/components/invoice-fields";
-import { getJob, retryJob, type Job } from "@/lib/api";
+import { NavHeader } from "@/components/nav-header";
+import { getJob, retryJob, updateJobApproval, type ApprovalStatus, type Job } from "@/lib/api";
 
 function JobScreenInner() {
   const searchParams = useSearchParams();
   const jobId = searchParams.get("id");
   const [job, setJob] = React.useState<Job | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
 
   const loadJob = React.useCallback(async () => {
     if (!jobId) return;
@@ -42,13 +44,24 @@ function JobScreenInner() {
     void loadJob();
   }
 
+  async function handleApproval(status: ApprovalStatus) {
+    if (!job) return;
+    setSaving(true);
+    try {
+      const updated = await updateJobApproval(job.id, status);
+      // the reply has no pages or view, so keep the ones already shown
+      setJob((current) => current && { ...current, approval_status: updated.approval_status });
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the decision");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <nav>
-        <a href="/" className="text-sm font-medium underline-offset-4 hover:underline">
-          ← Back to jobs
-        </a>
-      </nav>
+      <NavHeader />
       {error && (
         <div
           role="alert"
@@ -62,7 +75,12 @@ function JobScreenInner() {
       ) : !job ? (
         <p className="text-sm text-neutral-500">Loading job…</p>
       ) : (
-        <ResultView job={job} onRetry={() => void handleRetry()} />
+        <ResultView
+          job={job}
+          onRetry={() => void handleRetry()}
+          onSetApproval={(status) => void handleApproval(status)}
+          savingApproval={saving}
+        />
       )}
     </main>
   );
