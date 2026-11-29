@@ -12,6 +12,7 @@ import {
   vendorSpend,
   type MonthSpend,
 } from "@/lib/finance";
+import { cn } from "@/lib/utils";
 
 // Colour follows the measure in every chart (see globals.css).
 const NET = "var(--series-1)";
@@ -37,7 +38,7 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card className={className}>
+    <Card className={cn("min-w-0", className)}>
       <CardHeader>
         <CardTitle className="text-sm">{title}</CardTitle>
         {note && <p className="text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
@@ -326,7 +327,7 @@ export function ExpenseCharts({ items, currency }: { items: ExpenseItem[]; curre
   ];
 
   return (
-    <div className="viz-root grid gap-4 md:grid-cols-2">
+    <div className="viz-root grid grid-cols-1 gap-4 md:grid-cols-2">
       <ChartCard
         title="Monthly expense trend"
         note="Grand totals by invoice month"
