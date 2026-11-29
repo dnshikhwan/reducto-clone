@@ -66,8 +66,11 @@ export function UploadBox({ onUploaded }: UploadBoxProps) {
         // the button's own click arrives here too
         onClick={() => inputRef.current?.click()}
         className={cn(
-          "cursor-pointer items-center gap-2 border-2 border-dashed p-6 text-center transition-colors hover:border-ring",
-          dragging && "border-primary bg-accent"
+          "cursor-pointer items-center gap-2 border-2 border-dashed p-6 text-center transition-colors",
+          // the theme's border colour is too faint for a dashed line on white
+          dragging
+            ? "border-primary bg-accent"
+            : "border-muted-foreground/50 hover:border-muted-foreground dark:border-border dark:hover:border-ring"
         )}
       >
         <Upload className="h-6 w-6 text-muted-foreground" />
