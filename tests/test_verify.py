@@ -494,3 +494,72 @@ def test_a_date_in_a_section_title_is_not_a_figure():
     rows = [list(row) for row in TABLES[0].rows]
     rows[1] = ["GOODS 01.01.2030 to 31.01.2030"] * 9
     assert verify_invoice(with_rows(TABLES, 0, rows), LABELS).status == "verified"
+
+
+@pytest.mark.parametrize("negative_amount", ["-$85.00", "$-85.00", "($85.00)", "$(85.00)"])
+def test_invoice_with_currency_prefixes_and_negative_forms_is_verified(negative_amount):
+    result = one_table(
+        ["1", "Service A", "1", "$380.00", "$380.00"],
+        ["2", "Service B", "2", "$85.50", "$171.00"],
+        ["3", "Service C", "1", "$118.50", "$118.50"],
+        ["4", "Credit", "(1)", "$85.00", negative_amount],
+        ["", "Subtotal", "", "", "$584.50"],
+        ["", "Total", "", "", "$584.50"],
+        ["", "Deposit", "", "", negative_amount],
+        ["", "Balance Due", "", "", "$499.50"],
+        kinds=["item", "item", "item", "item", "other", "other", "other", "other"],
+    )
+    assert result.status == "verified"
+    assert result.unconfirmed == []
+    assert result.items.items[3].net_amount == D("-85.00")
+    assert result.totals.net_total == D("584.50")
+    assert result.totals.invoice_total == D("584.50")
+    assert result.totals.deposit == D("-85.00")
+    assert result.totals.balance_due == D("499.50")
+
+
+@pytest.mark.parametrize("prefix", ["$", "USD ", "US$", "S$", "A$", "EUR ", "€", "GBP ", "£", "¥"])
+def test_multi_table_invoice_with_currency_prefixes_is_verified(prefix):
+    tables = [
+        Table([
+            HEADER,
+            ["GOODS"] * 5,
+            ["1", "Widget", "2", f"{prefix}190.00", f"{prefix}380.00"],
+            ["2", "Bracket", "3", f"{prefix}85.00", f"{prefix}255.00"],
+            ["3", "Return", "(1)", f"{prefix}50.50", f"({prefix}50.50)"],
+            [f"Section subtotal {prefix}584.50"] * 5,
+        ]),
+        Table([
+            ["Subtotal", f"{prefix}584.50"],
+            ["Shipping", f"{prefix}15.50"],
+            ["Total", f"{prefix}600.00"],
+            ["Deposit", f"-{prefix}100.00"],
+            ["Balance Due", f"{prefix}500.00"],
+        ]),
+    ]
+    labels = [
+        TableLabel(
+            "line_items",
+            dict(enumerate(MEANINGS)),
+            ["column_header", "section_title", "item", "item", "item", "section_subtotal"],
+            {},
+        ),
+        TableLabel("totals", {}, [], {}),
+    ]
+    result = verify_invoice(tables, labels)
+    assert result.status == "verified"
+    assert result.unconfirmed == []
+    assert result.totals.net_total == D("584.50")
+    assert result.totals.invoice_total == D("600.00")
+    assert result.totals.balance_due == D("500.00")
+
+
+def test_unreadable_currency_figure_fails_and_unread_spanning_currency_figure_is_unconfirmed():
+    bad = one_table(["1", "Bolt", "2", "$50.00", "$1OO.00"], *SIMPLE[1:])
+    assert bad.status == "low_confidence"
+    assert checks_of(bad, "unreadable")[0].status is CheckStatus.FAILED
+
+    rows = [*TABLES[0].rows[:4], ["Carried $999.00 forward $330.00"] * 9]
+    result = verify_invoice(with_rows(TABLES, 0, rows), LABELS)
+    assert result.status != "verified"
+    assert (0, 4, 0) in unconfirmed_cells(result)

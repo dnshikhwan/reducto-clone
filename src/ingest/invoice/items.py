@@ -7,7 +7,7 @@ from itertools import product
 
 from ingest.invoice.labels import TableLabel
 from ingest.models import Source, Table, source_of
-from ingest.numbers import parse_number
+from ingest.numbers import CURRENCY, parse_number
 
 _LINE_TOLERANCE = Decimal("0.01")
 # quantity x unit price, less the discount, gives the net amount
@@ -19,8 +19,19 @@ _QUANTITY = re.compile(r"(.*?\d\)?)\s*([A-Za-z][A-Za-z.]*)?")  # "2", "2 unit", 
 # that a misread digit or a sentence after a number is not taken for a unit.
 _COMPOUND_UNIT = re.compile(r"(.*?\d\)?)\s+([A-Za-z][A-Za-z./ -]{0,11})")
 # A spanning row ending in a figure, and one ending in a figure that was read badly.
-_TRAILING = re.compile(r"(?:^|\s)((?:RM\s*)?(?:\(\d[\d,]*(?:\.\d+)?\)|-?\d[\d,]*(?:\.\d+)?))$")
-_DAMAGED = re.compile(r"(?:^|\s)(\S*\d\S*\.\S\S\)?)$")
+_NUM = r"\d[\d,]*(?:\.\d+)?"
+_TRAILING = re.compile(
+    rf"(?:^|\s)("
+    rf"(?:{CURRENCY}\s*)?(?:\(\s*{_NUM}\s*\)|-\s*{_NUM}|{_NUM})"
+    rf"|-\s*{CURRENCY}\s*{_NUM}"
+    rf"|\(\s*{CURRENCY}\s*{_NUM}\s*\)"
+    rf")$",
+    re.IGNORECASE,
+)
+_DAMAGED = re.compile(
+    rf"(?:^|\s)((?:(?:-|\()?\s*{CURRENCY}\s*[-(\s]*)?\S*\d\S*\.\S\S\)?)$",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -115,7 +126,7 @@ def _is_figure(text: str) -> bool:
     """A number, percentage or quantity, or what looks like one read badly."""
     return _has_digit(text) and (
         _quantity(text, compound=False)[0] is not None or _percent(text) is not None
-        or bool(_DAMAGED.fullmatch(re.sub(r"^RM\s*", "", text.strip()))))
+        or bool(_DAMAGED.fullmatch(text.strip())))
 
 
 def _holds_figures(cells: list[str]) -> bool:
