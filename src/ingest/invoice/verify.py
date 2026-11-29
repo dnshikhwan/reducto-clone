@@ -16,7 +16,7 @@ from ingest.invoice.items import (
 from ingest.invoice.labels import TableLabel
 from ingest.invoice.totals import Totals, find_totals
 from ingest.models import Source, Table, source_of
-from ingest.numbers import parse_number
+from ingest.numbers import CURRENCY, parse_number
 
 _LINE_TOLERANCE = Decimal("0.01")
 _TOLERANCE = Decimal("0.05")  # for sums
@@ -24,7 +24,10 @@ _CENT = Decimal("0.01")
 _MAX_CHARGES = 6  # more than this are not tried in subsets
 _LINE_NUMBER = re.compile(r"(\d+)\.?")
 # a word that is an amount of money, even one read badly; not a date such as 01.01.2030
-_AMOUNT = re.compile(r"(?<!\S)(?:RM)?\(?-?\d[\dOolI,]*\.[\dOo]{2}\)?(?!\S)")
+_AMOUNT = re.compile(
+    rf"(?<!\S)(?:[-($]*(?:{CURRENCY})[-($]*|[-($]+)?\d[\dOolI,]*\.[\dOo]{{2}}\)?(?!\S)",
+    re.IGNORECASE,
+)
 _ITEM_FIGURES = ("qty", "unit_price", "discount_pct", "net_amount", "tax_amount")
 _ITEM_TEXTS = ("line", "sku", "description", "section", "uom", "tax_code")
 _TEXT_COLUMNS = ("description", "product_code", "unit_of_measure", "tax_code", "line_number")

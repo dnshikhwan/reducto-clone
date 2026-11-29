@@ -272,7 +272,7 @@ def test_a_total_quantity_under_a_label_spread_over_the_price_is_not_an_item():
     assert len(got.items) == 1 and [value for _, value in got.trailing] == [D("60.00")]
 
 
-@pytest.mark.parametrize("text", ["999.00", "77O.00", "RM 77O.00"])
+@pytest.mark.parametrize("text", ["999.00", "77O.00", "RM 77O.00", "$77O.00", "USD 77O.00"])
 def test_a_row_with_one_figure_labelled_as_the_heading_is_not_lost(text):
     rows = [list(row) for row in TABLES[1].rows]
     rows[4][6] = text
@@ -281,6 +281,25 @@ def test_a_row_with_one_figure_labelled_as_the_heading_is_not_lost(text):
     read = [s.stated for s in got.subtotals] + [value for _, value in got.trailing]
     assert len(read) == 2
     assert got.unreadable == [] if text == "999.00" else got.unreadable[0][:2] == (1, 4)
+
+
+@pytest.mark.parametrize("price,net,subtotal", [
+    ("$190.00", "$380.00", "$380.00"),
+    ("USD 190.00", "USD 380.00", "USD 380.00"),
+    ("S$42.75", "S$85.50", "S$85.50"),
+    ("€292.25", "€584.50", "€584.50"),
+])
+def test_reads_items_and_spanning_subtotals_with_currency_prefixes(price, net, subtotal):
+    got = simple(
+        ["GOODS"] * 5,
+        ["1", "Widget", "2", price, net],
+        [f"Section subtotal {subtotal}"] * 5,
+        kinds=["section_title", "item", "section_subtotal"],
+    )
+    assert (got.items[0].unit_price, got.items[0].net_amount) == (
+         got.subtotals[0].stated / 2, got.subtotals[0].stated
+    )
+    assert got.unreadable == []
 
 
 @pytest.mark.parametrize("text, unit", [

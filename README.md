@@ -39,7 +39,7 @@ file → Docling (text, tables, layout) → model labels (invoices) + arithmetic
   - coverage: every figure in the item tables, section subtotals, totals rows and tax summary must belong to a passing check; any leftover figure is listed in `unconfirmed` and keeps the status from being `verified`
 - **Financial statements** (`--type statement`, tolerance 2 units in the report's own scale): the rows in each column of numbers add up to the stated subtotals and totals (note and quantity columns are skipped). A total may add up rows, all earlier subtotals, or only the latest ones, as "Total liabilities" does. English and Malay total labels are recognised (for example `Jumlah`, `Jumlah Kecil`, `Diskaun`, `Cukai`).
 
-Numbers such as `(1,234)`, `RM 99.00` and `-` for nil are understood.
+Numbers with common currency symbols or codes — such as `RM 99.00`, `$380.00`, `USD 1,234.50`, `(1,234)`, `-$85.00`, `($85.00)`, `$(85.00)` and `-` for nil — are understood.
 
 ## Status
 
