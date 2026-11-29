@@ -3,12 +3,14 @@ import re
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from ingest.web.finance import expense_report
 from ingest.web.gpu import read_gpu
 from ingest.web.reports import list_reports, read_report
 from ingest.web.store import Job, JobStore
@@ -19,6 +21,10 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024  # 52,428,800 bytes
 
 class QueueUpdate(BaseModel):
     paused: bool
+
+
+class ApprovalUpdate(BaseModel):
+    approval_status: Literal["pending", "approved", "rejected"]
 
 
 def _detect_suffix(data: bytes) -> str | None:
@@ -56,6 +62,7 @@ def _serialize_job(job: Job, queue_positions: dict[str, int]) -> dict:
         "to_check": job.to_check,
         "model_error": job.model_error,
         "error": job.error,
+        "approval_status": job.approval_status,
     }
 
 
@@ -186,6 +193,21 @@ def create_app(
         worker.wake()
         updated = store.get(job_id)
         return _serialize_job(updated, store.queue_positions())
+
+    @app.patch("/api/jobs/{job_id}/approval")
+    def set_approval(job_id: str, body: ApprovalUpdate):
+        updated = store.set_approval(job_id, body.approval_status)
+        if updated is None:
+            if store.get(job_id) is None:
+                raise HTTPException(status_code=404, detail="Job not found")
+            raise HTTPException(
+                status_code=409, detail="Only a finished invoice can be approved or rejected"
+            )
+        return _serialize_job(updated, store.queue_positions())
+
+    @app.get("/api/finance/expenses")
+    def get_expenses():
+        return expense_report(store)
 
     @app.get("/api/state")
     def get_state():
