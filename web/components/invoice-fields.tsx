@@ -3,7 +3,10 @@
 import * as React from "react";
 import { ApprovalControl } from "@/components/approval";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { PageViewer } from "@/components/page-viewer";
 import { Findings } from "@/components/findings";
 import type {
@@ -16,6 +19,7 @@ import type {
   Value,
   View,
 } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export interface InvoiceFieldsProps {
   view: View;
@@ -61,23 +65,24 @@ function ValueButton({
   onSelect: (value: Value) => void;
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      aria-pressed={selected}
       onClick={() => onSelect(value)}
-      className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 ${
-        selected
-          ? "border-neutral-900 bg-neutral-100 dark:border-neutral-100 dark:bg-neutral-800"
-          : "border-neutral-200 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50"
-      }`}
+      className={cn(
+        "h-auto w-full justify-between gap-3 py-2 text-left whitespace-normal",
+        selected && "border-primary bg-accent dark:border-primary dark:bg-accent"
+      )}
     >
-      <div className="min-w-0">
-        <span className="text-xs text-neutral-500 dark:text-neutral-400">{value.label}</span>
-        <div className="truncate font-medium">
+      <span className="min-w-0">
+        <span className="block text-xs font-normal text-muted-foreground">{value.label}</span>
+        <span className="block truncate">
           {value.text !== null && value.text !== "" ? value.text : "–"}
-        </div>
-      </div>
+        </span>
+      </span>
       <Badge variant={outcomeVariant(value.outcome)}>{formatOutcome(value.outcome)}</Badge>
-    </button>
+    </Button>
   );
 }
 
@@ -96,6 +101,19 @@ function groupLineItemsBySection(
   return groups;
 }
 
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card className="gap-3 py-4">
+      <CardHeader className="px-4">
+        <CardTitle className="text-sm">
+          <h3>{title}</h3>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="px-4">{children}</CardContent>
+    </Card>
+  );
+}
+
 export function InvoiceFields({
   view,
   selectedValueId,
@@ -105,8 +123,7 @@ export function InvoiceFields({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-        <h3 className="mb-2 text-sm font-semibold">Required fields</h3>
+      <Section title="Required fields">
         <div className="grid gap-2 sm:grid-cols-2">
           {view.required.map((val) => (
             <ValueButton
@@ -117,10 +134,9 @@ export function InvoiceFields({
             />
           ))}
         </div>
-      </section>
+      </Section>
 
-      <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-        <h3 className="mb-2 text-sm font-semibold">Document details</h3>
+      <Section title="Document details">
         <div className="grid gap-2 sm:grid-cols-2">
           {view.document.map((val) => (
             <ValueButton
@@ -131,16 +147,15 @@ export function InvoiceFields({
             />
           ))}
         </div>
-      </section>
+      </Section>
 
       {view.line_items.length > 0 && (
-        <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-          <h3 className="mb-3 text-sm font-semibold">Line items</h3>
+        <Section title="Line items">
           <div className="space-y-4">
             {sectionGroups.map((group, gIdx) => (
               <div key={gIdx} className="space-y-2">
                 {group.section && (
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {group.section}
                   </h4>
                 )}
@@ -148,7 +163,7 @@ export function InvoiceFields({
                   {group.items.map((item, iIdx) => (
                     <div
                       key={iIdx}
-                      className="rounded-md border border-neutral-200 p-3 dark:border-neutral-800"
+                      className="rounded-md border p-3"
                     >
                       <div className="grid gap-2 sm:grid-cols-2">
                         {item.values
@@ -168,11 +183,10 @@ export function InvoiceFields({
               </div>
             ))}
           </div>
-        </section>
+        </Section>
       )}
 
-      <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-        <h3 className="mb-2 text-sm font-semibold">Totals</h3>
+      <Section title="Totals">
         <div className="grid gap-2 sm:grid-cols-2">
           {view.totals.map((val) => (
             <ValueButton
@@ -183,11 +197,10 @@ export function InvoiceFields({
             />
           ))}
         </div>
-      </section>
+      </Section>
 
       {view.charges.length > 0 && (
-        <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-          <h3 className="mb-2 text-sm font-semibold">Charges</h3>
+        <Section title="Charges">
           <div className="grid gap-2 sm:grid-cols-2">
             {view.charges.map((charge) => (
               <ValueButton
@@ -198,12 +211,11 @@ export function InvoiceFields({
               />
             ))}
           </div>
-        </section>
+        </Section>
       )}
 
       {view.tax_summary.length > 0 && (
-        <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-          <h3 className="mb-2 text-sm font-semibold">Tax summary</h3>
+        <Section title="Tax summary">
           <div className="space-y-2">
             {view.tax_summary.map((row, rIdx) => (
               <div key={rIdx} className="grid gap-2 sm:grid-cols-4">
@@ -218,32 +230,31 @@ export function InvoiceFields({
               </div>
             ))}
           </div>
-        </section>
+        </Section>
       )}
 
       {view.model_error && view.raw_tables.length > 0 && (
-        <section className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-          <h3 className="mb-2 text-sm font-semibold">Tables read by Docling</h3>
+        <Section title="Tables read by Docling">
           <div className="space-y-4">
             {view.raw_tables.map((table, tIdx) => (
-              <div key={tIdx} className="overflow-x-auto rounded border border-neutral-200 dark:border-neutral-800">
-                <table className="w-full text-xs">
-                  <tbody>
+              <div key={tIdx} className="rounded-md border">
+                <Table className="text-xs">
+                  <TableBody>
                     {table.map((row, rIdx) => (
-                      <tr key={rIdx} className="border-b last:border-0 border-neutral-200 dark:border-neutral-800">
+                      <TableRow key={rIdx}>
                         {row.map((cell, cIdx) => (
-                          <td key={cIdx} className="p-2">
+                          <TableCell key={cIdx} className="whitespace-normal">
                             {cell}
-                          </td>
+                          </TableCell>
                         ))}
-                      </tr>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             ))}
           </div>
-        </section>
+        </Section>
       )}
     </div>
   );
@@ -301,10 +312,10 @@ export function ResultView({
 
   if (!view) {
     return (
-      <div className="rounded-lg border border-neutral-200 bg-white p-6 text-sm dark:border-neutral-800 dark:bg-neutral-900">
+      <Card className="gap-3 p-6 text-sm">
         {job.state === "failed" ? (
           <div className="space-y-3">
-            <p className="font-medium text-red-600">Failed: {job.error ?? "Unknown error"}</p>
+            <p className="font-medium text-destructive">Failed: {job.error ?? "Unknown error"}</p>
             {onRetry && (
               <Button variant="outline" size="sm" onClick={onRetry}>
                 Retry
@@ -318,7 +329,7 @@ export function ResultView({
             {job.elapsed_seconds !== null ? `, ${job.elapsed_seconds} s` : ""})…
           </p>
         )}
-      </div>
+      </Card>
     );
   }
 
@@ -337,9 +348,11 @@ export function ResultView({
             {checkHeadline} · {job.name} · {view.status}
           </h1>
           {view.model_error && (
-            <p className="mt-1 text-sm text-amber-700 dark:text-amber-300">
-              Model unavailable: {view.model_error}
-            </p>
+            <Alert className="mt-2 text-amber-700 dark:text-amber-300">
+              <AlertDescription className="text-current">
+                Model unavailable: {view.model_error}
+              </AlertDescription>
+            </Alert>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">

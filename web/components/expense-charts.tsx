@@ -1,8 +1,28 @@
 "use client";
 
-/** Charts drawn as plain SVG: no chart library and nothing loaded from outside. */
+/** shadcn charts (recharts), bundled with the app: nothing is loaded from outside. */
 import * as React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Bar, BarChart, CartesianGrid, LabelList, Rectangle, ReferenceLine, XAxis, YAxis } from "recharts";
+import { ChevronDownIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { ExpenseItem } from "@/lib/api";
 import {
   breakdown,
@@ -15,16 +35,23 @@ import {
 import { cn } from "@/lib/utils";
 
 // Colour follows the measure in every chart (see globals.css).
-const NET = "var(--series-1)";
-const TAX = "var(--series-2)";
-const OTHER = "var(--series-3)";
-const DISCOUNT = "var(--series-4)";
+const NET = "var(--chart-1)";
+const TAX = "var(--chart-2)";
+const OTHER = "var(--chart-3)";
+const DISCOUNT = "var(--chart-4)";
 
-const PARTS = [
-  { key: "net", label: "Net", color: NET },
-  { key: "tax", label: "Tax", color: TAX },
-  { key: "other", label: "Charges, rounding and unsplit", color: OTHER },
-] as const;
+const PARTS = ["net", "tax", "other"] as const;
+type Part = (typeof PARTS)[number];
+
+const MONTHLY = {
+  net: { label: "Net", color: NET },
+  tax: { label: "Tax", color: TAX },
+  other: { label: "Charges, rounding and unsplit", color: OTHER },
+} satisfies ChartConfig;
+
+const AMOUNT = { amount: { label: "Amount", color: NET } } satisfies ChartConfig;
+
+const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 
 function ChartCard({
   title,
@@ -38,218 +65,151 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card className={cn("min-w-0", className)}>
-      <CardHeader>
-        <CardTitle className="text-sm">{title}</CardTitle>
-        {note && <p className="text-xs text-neutral-500 dark:text-neutral-400">{note}</p>}
+    <Card className={cn("min-w-0 gap-3 py-4", className)}>
+      <CardHeader className="px-4">
+        <CardTitle className="text-sm">
+          <h3>{title}</h3>
+        </CardTitle>
+        {note && <CardDescription className="text-xs">{note}</CardDescription>}
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className="px-4">{children}</CardContent>
     </Card>
   );
 }
 
 function Empty() {
-  return <p className="py-6 text-center text-sm text-neutral-500">Nothing to chart</p>;
+  return <p className="py-6 text-center text-sm text-muted-foreground">Nothing to chart</p>;
 }
 
-function useWidth(fallback: number) {
-  const ref = React.useRef<HTMLDivElement>(null);
-  const [width, setWidth] = React.useState(fallback);
-  React.useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width > 0) setWidth(entry.contentRect.width);
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
-}
-
-/** About four round steps covering low..high, which always include zero. */
-function ticks(low: number, high: number): number[] {
-  const raw = (high - low || 1) / 4;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw) ?? raw;
-  const result: number[] = [];
-  for (let i = Math.floor(low / step); i <= Math.ceil(high / step); i++) result.push(i * step);
-  return result;
-}
-
-const COMPACT = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
-
-/** A column segment with its far end rounded; `up` says which end that is. */
-function segment(x: number, y: number, w: number, h: number, round: boolean, up: boolean) {
-  const r = round ? Math.min(4, h, w / 2) : 0;
-  return up
-    ? `M${x},${y + h}V${y + r}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}V${y + h}Z`
-    : `M${x},${y}V${y + h - r}q0,${r} ${r},${r}h${w - 2 * r}q${r},0 ${r},${-r}V${y}Z`;
-}
-
-function monthDescription(m: MonthSpend, currency: string) {
+/** One line of a tooltip: colour key, name, amount. */
+function TooltipRow({ color, label, value }: { color: string; label: React.ReactNode; value: string }) {
   return (
-    `${m.month}: net ${formatMoney(m.net, currency)}, tax ${formatMoney(m.tax, currency)}, ` +
-    `other ${formatMoney(m.other, currency)}, total ${formatMoney(m.total, currency)}`
+    <div className="flex w-full items-center gap-2 whitespace-nowrap">
+      <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: color }} />
+      <span className="text-muted-foreground">{label}</span>
+      <span className="ml-auto pl-2 font-medium tabular-nums">{value}</span>
+    </div>
   );
 }
 
+/** A stacked segment: only the end of each stack is rounded, and the upper one carries the total. */
+function monthSegment(part: Part, showTotal: boolean) {
+  return function Segment(props: any) {
+    const month: MonthSpend = props.payload;
+    const value = month[part];
+    const end = [...PARTS].reverse().find((p) => (value < 0 ? month[p] < 0 : month[p] > 0)) === part;
+    return (
+      <g>
+        <Rectangle {...props} radius={end && value !== 0 ? [4, 4, 0, 0] : 0} />
+        {showTotal && end && value > 0 && month.total !== 0 && (
+          <text
+            x={props.x + props.width / 2}
+            y={props.y - 6}
+            textAnchor="middle"
+            className="fill-muted-foreground"
+          >
+            {COMPACT.format(month.total)}
+          </text>
+        )}
+      </g>
+    );
+  };
+}
+
 function MonthlyTrend({ months, currency }: { months: MonthSpend[]; currency: string }) {
-  const [ref, width] = useWidth(720);
-  const [active, setActive] = React.useState<number | null>(null);
-  const height = 240;
-  const margin = { top: 20, right: 8, bottom: 24, left: 52 };
-  const plotWidth = Math.max(width - margin.left - margin.right, months.length * 12);
-  const plotHeight = height - margin.top - margin.bottom;
-
-  const above = months.map((m) => PARTS.reduce((s, p) => s + Math.max(m[p.key], 0), 0));
-  const below = months.map((m) => PARTS.reduce((s, p) => s + Math.min(m[p.key], 0), 0));
-  const scale = ticks(Math.min(0, ...below), Math.max(0, ...above));
-  const [low, high] = [scale[0], scale[scale.length - 1]];
-  const y = (value: number) => margin.top + ((high - value) / (high - low || 1)) * plotHeight;
-  const band = plotWidth / Math.max(months.length, 1);
-  const barWidth = Math.min(24, band * 0.6);
-  const labelEvery = Math.ceil(56 / band);
-  const hovered = active === null ? null : months[active];
-
+  const showTotal = months.length <= 12;
   return (
     <div className="space-y-2">
-      <ul className="flex flex-wrap gap-4 text-xs text-neutral-600 dark:text-neutral-400">
-        {PARTS.map((part) => (
-          <li key={part.key} className="flex items-center gap-1.5">
-            <span className="inline-block size-2.5 rounded-sm" style={{ background: part.color }} />
-            {part.label}
-          </li>
-        ))}
-      </ul>
-      <div ref={ref} className="relative overflow-x-auto">
-        <svg width={margin.left + plotWidth + margin.right} height={height} className="block text-[11px]">
-          {scale.map((tick) => (
-            <g key={tick}>
-              <line
-                x1={margin.left}
-                x2={margin.left + plotWidth}
-                y1={y(tick)}
-                y2={y(tick)}
-                stroke={tick === 0 ? "var(--chart-axis)" : "var(--chart-grid)"}
-              />
-              <text x={margin.left - 6} y={y(tick) + 4} textAnchor="end" fill="var(--chart-ink)">
-                {COMPACT.format(tick)}
-              </text>
-            </g>
-          ))}
-          {months.map((m, i) => {
-            const x = margin.left + i * band + (band - barWidth) / 2;
-            let up = 0;
-            let down = 0;
-            const drawn = PARTS.filter((p) => m[p.key] !== 0);
-            const lastUp = [...drawn].reverse().find((p) => m[p.key] > 0)?.key;
-            const lastDown = [...drawn].reverse().find((p) => m[p.key] < 0)?.key;
-            return (
-              <g key={m.month} opacity={active === null || active === i ? 1 : 0.55}>
-                {drawn.map((part) => {
-                  const value = m[part.key];
-                  const isUp = value > 0;
-                  const from = isUp ? up : down;
-                  const to = from + value;
-                  if (isUp) up = to;
-                  else down = to;
-                  const top = y(Math.max(from, to));
-                  const full = Math.abs(y(from) - y(to));
-                  // a 2px gap of surface between stacked segments
-                  const gap = from !== 0 && full > 3 ? 2 : 0;
-                  return (
-                    <path
-                      key={part.key}
-                      d={segment(
-                        x,
-                        isUp ? top : top + gap,
-                        barWidth,
-                        full - gap,
-                        part.key === (isUp ? lastUp : lastDown),
-                        isUp
-                      )}
-                      fill={part.color}
+      <ChartContainer config={MONTHLY} className="aspect-auto h-64 w-full">
+        <BarChart accessibilityLayer data={months} stackOffset="sign" margin={{ top: 16 }}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey="month" tickLine={false} axisLine={false} tickMargin={8} minTickGap={8} />
+          <YAxis
+            tickLine={false}
+            axisLine={false}
+            width={52}
+            tickFormatter={(value: number) => COMPACT.format(value)}
+          />
+          <ReferenceLine y={0} stroke="var(--border)" />
+          <ChartTooltip
+            itemSorter={(item) => PARTS.indexOf(item.dataKey as Part)}
+            content={
+              <ChartTooltipContent
+                formatter={(value, name, item, index) => (
+                  <>
+                    <TooltipRow
+                      color={MONTHLY[name as Part].color}
+                      label={MONTHLY[name as Part].label}
+                      value={formatMoney(Number(value), currency)}
                     />
-                  );
-                })}
-                {months.length <= 12 && m.total !== 0 && (
-                  <text x={x + barWidth / 2} y={y(above[i]) - 6} textAnchor="middle" fill="var(--chart-ink)">
-                    {COMPACT.format(m.total)}
-                  </text>
+                    {index === PARTS.length - 1 && (
+                      <div className="flex w-full justify-between gap-2 border-t pt-1.5 font-medium">
+                        <span>Total</span>
+                        <span className="tabular-nums">
+                          {formatMoney((item.payload as MonthSpend).total, currency)}
+                        </span>
+                      </div>
+                    )}
+                  </>
                 )}
-                {i % labelEvery === 0 && (
-                  <text x={x + barWidth / 2} y={height - 6} textAnchor="middle" fill="var(--chart-ink)">
-                    {m.month}
-                  </text>
-                )}
-                <rect
-                  x={margin.left + i * band}
-                  y={margin.top}
-                  width={band}
-                  height={plotHeight}
-                  fill="transparent"
-                  tabIndex={0}
-                  role="img"
-                  aria-label={monthDescription(m, currency)}
-                  onPointerEnter={() => setActive(i)}
-                  onPointerLeave={() => setActive(null)}
-                  onFocus={() => setActive(i)}
-                  onBlur={() => setActive(null)}
-                />
-              </g>
-            );
-          })}
-        </svg>
-        {hovered && active !== null && (
-          <div
-            className="pointer-events-none absolute top-0 rounded-md border border-neutral-200 bg-white p-2 text-xs shadow-md dark:border-neutral-700 dark:bg-neutral-900"
-            style={
-              active < months.length / 2
-                ? { left: margin.left + (active + 1) * band }
-                : { right: width - margin.left - active * band }
+              />
             }
-          >
-            <p className="font-semibold">{hovered.month}</p>
-            {PARTS.map((part) => (
-              <p key={part.key} className="flex items-center gap-1.5 whitespace-nowrap">
-                <span className="inline-block h-0.5 w-3" style={{ background: part.color }} />
-                <strong>{formatMoney(hovered[part.key], currency)}</strong>
-                <span className="text-neutral-500">{part.label}</span>
-              </p>
-            ))}
-            <p className="mt-1 whitespace-nowrap">
-              <strong>{formatMoney(hovered.total, currency)}</strong>{" "}
-              <span className="text-neutral-500">Total</span>
-            </p>
-          </div>
-        )}
-      </div>
-      <details className="text-xs">
-        <summary className="cursor-pointer text-neutral-500">Show as a table</summary>
-        <table className="mt-2 w-full max-w-xl text-right tabular-nums">
-          <thead>
-            <tr>
-              <th className="text-left">Month</th>
-              <th>Net</th>
-              <th>Tax</th>
-              <th>Other</th>
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {months.map((m) => (
-              <tr key={m.month}>
-                <td className="text-left">{m.month}</td>
-                <td>{formatMoney(m.net, currency)}</td>
-                <td>{formatMoney(m.tax, currency)}</td>
-                <td>{formatMoney(m.other, currency)}</td>
-                <td>{formatMoney(m.total, currency)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </details>
+          />
+          <ChartLegend
+            verticalAlign="top"
+            itemSorter={null}
+            content={<ChartLegendContent className="flex-wrap" />}
+          />
+          {PARTS.map((part) => (
+            <Bar
+              key={part}
+              dataKey={part}
+              stackId="month"
+              fill={`var(--color-${part})`}
+              // a thin gap of surface between stacked segments
+              stroke="var(--card)"
+              strokeWidth={1}
+              maxBarSize={26}
+              isAnimationActive={false}
+              shape={monthSegment(part, showTotal)}
+            />
+          ))}
+        </BarChart>
+      </ChartContainer>
+      <Collapsible>
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" size="sm" className="group text-muted-foreground">
+            Show as a table
+            <ChevronDownIcon className="transition-transform group-data-[state=open]:rotate-180" />
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <Table className="mt-2 max-w-2xl text-xs tabular-nums">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Month</TableHead>
+                {["Net", "Tax", "Other", "Total"].map((head) => (
+                  <TableHead key={head} className="text-right">
+                    {head}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {months.map((m) => (
+                <TableRow key={m.month}>
+                  <TableCell>{m.month}</TableCell>
+                  {[m.net, m.tax, m.other, m.total].map((amount, i) => (
+                    <TableCell key={i} className="text-right">
+                      {formatMoney(amount, currency)}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }
@@ -261,51 +221,94 @@ interface BarRow {
   color: string;
 }
 
-/** Horizontal bars with the name and amount written above each, from a shared zero. */
+/** The amount just past the end of its bar, on one line: recharts would wrap it to the bar. */
+function endLabel({ x, y, width, height, value }: any) {
+  const back = Number(width) < 0;
+  return (
+    <text
+      x={Number(x) + Number(width) + (back ? -6 : 6)}
+      y={Number(y) + Number(height) / 2}
+      textAnchor={back ? "end" : "start"}
+      dominantBaseline="central"
+      className="fill-foreground"
+    >
+      {value}
+    </text>
+  );
+}
+
+/** Horizontal bars from a shared zero, the name on the axis and the amount at the end. */
 function BarList({ rows, currency }: { rows: BarRow[]; currency: string }) {
+  const data = rows.map((row) => {
+    const amount = formatMoney(row.amount, currency);
+    return {
+      ...row,
+      label: row.note ? `${amount} · ${row.note.replace(" of spend", "")}` : amount,
+      description: `${row.name}: ${amount}${row.note ? `, ${row.note}` : ""}`,
+    };
+  });
   const low = Math.min(0, ...rows.map((r) => r.amount));
   const high = Math.max(0, ...rows.map((r) => r.amount));
-  const span = high - low || 1;
-  const zero = (-low / span) * 100;
+  const labelWidth = Math.max(...data.map((d) => d.label.length)) * 6.5 + 8;
+
   return (
-    <ul className="space-y-2.5">
-      {rows.map((row) => {
-        const size = (Math.abs(row.amount) / span) * 100;
-        const description = `${row.name}: ${formatMoney(row.amount, currency)}${
-          row.note ? `, ${row.note}` : ""
-        }`;
-        return (
-          <li key={row.name} title={description} aria-label={description} className="group">
-            <div className="flex items-baseline justify-between gap-3 text-xs">
-              <span className="truncate">{row.name}</span>
-              <span className="shrink-0 tabular-nums">
-                <strong>{formatMoney(row.amount, currency)}</strong>
-                {row.note && <span className="ml-1.5 text-neutral-500">{row.note}</span>}
-              </span>
-            </div>
-            <svg width="100%" height="8" className="mt-1 block group-hover:brightness-110" aria-hidden="true">
-              <rect
-                x={`${row.amount < 0 ? zero - size : zero}%`}
-                width={`${size}%`}
-                height="8"
-                rx="4"
-                fill={row.color}
-              />
-              {/* square at the baseline, rounded at the far end */}
-              {size > 1 && (
-                <rect
-                  x={`${row.amount < 0 ? zero - 1 : zero}%`}
-                  width="1%"
-                  height="8"
-                  fill={row.color}
+    <ChartContainer config={AMOUNT} className="aspect-auto w-full" style={{ height: rows.length * 40 + 8 }}>
+      <BarChart
+        accessibilityLayer
+        layout="vertical"
+        data={data}
+        margin={{ top: 4, bottom: 4, left: 0, right: labelWidth }}
+      >
+        <XAxis
+          type="number"
+          hide
+          domain={[low, high]}
+          padding={{ left: low < 0 ? labelWidth : 0 }}
+        />
+        <YAxis
+          type="category"
+          dataKey="name"
+          width={120}
+          interval={0}
+          tickLine={false}
+          axisLine={false}
+          tickFormatter={(name: string) => (name.length > 36 ? `${name.slice(0, 35)}…` : name)}
+        />
+        {low < 0 && <ReferenceLine x={0} stroke="var(--border)" />}
+        <ChartTooltip
+          cursor={false}
+          content={
+            <ChartTooltipContent
+              hideLabel
+              formatter={(_value, _name, item) => (
+                <TooltipRow
+                  color={item.payload.color}
+                  label={item.payload.name}
+                  value={item.payload.label}
                 />
               )}
-              {low < 0 && <line x1={`${zero}%`} x2={`${zero}%`} y1="0" y2="8" stroke="var(--chart-axis)" />}
-            </svg>
-          </li>
-        );
-      })}
-    </ul>
+            />
+          }
+        />
+        <Bar
+          dataKey="amount"
+          barSize={12}
+          minPointSize={1}
+          isAnimationActive={false}
+          shape={(props: any) => (
+            <Rectangle
+              {...props}
+              fill={props.payload.color}
+              radius={[0, 4, 4, 0]}
+              role="img"
+              aria-label={props.payload.description}
+            />
+          )}
+        >
+          <LabelList dataKey="label" content={endLabel} />
+        </Bar>
+      </BarChart>
+    </ChartContainer>
   );
 }
 
@@ -327,11 +330,11 @@ export function ExpenseCharts({ items, currency }: { items: ExpenseItem[]; curre
   ];
 
   return (
-    <div className="viz-root grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <ChartCard
         title="Monthly expense trend"
         note="Grand totals by invoice month"
-        className="md:col-span-2"
+        className="lg:col-span-2"
       >
         {months.length ? <MonthlyTrend months={months} currency={currency} /> : <Empty />}
       </ChartCard>
@@ -341,7 +344,7 @@ export function ExpenseCharts({ items, currency }: { items: ExpenseItem[]; curre
       <ChartCard title="Spend by category" note="Line net amounts by section heading, plus charges; tax not included">
         {categories.length ? <BarList rows={categories} currency={currency} /> : <Empty />}
       </ChartCard>
-      <ChartCard title="Net, tax, charges and discounts" className="md:col-span-2">
+      <ChartCard title="Net, tax, charges and discounts" className="lg:col-span-2">
         {split.some((s) => s.amount !== 0) ? <BarList rows={split} currency={currency} /> : <Empty />}
       </ChartCard>
     </div>

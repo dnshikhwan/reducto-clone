@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { UploadBox } from "@/components/upload-box";
 import { GpuPanel } from "@/components/gpu-panel";
 import { JobList } from "@/components/job-list";
@@ -40,12 +41,9 @@ export default function DashboardPage() {
       />
 
       {unreachable && (
-        <div
-          role="alert"
-          className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
-        >
-          Server not reachable
-        </div>
+        <Alert className="border-amber-300 text-amber-900 dark:border-amber-900 dark:text-amber-200">
+          <AlertDescription className="text-current">Server not reachable</AlertDescription>
+        </Alert>
       )}
 
       <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-start">

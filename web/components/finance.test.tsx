@@ -88,11 +88,14 @@ describe("Navigation and approval", () => {
     render(
       <ResultView job={makeJob({ view: EMPTY_VIEW, pages: 1 })} onSetApproval={decide} />
     );
-    const group = screen.getByRole("group", { name: "Approval status" });
+    const group = screen.getByRole("radiogroup", { name: "Approval status" });
     expect(group).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pending" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("radio", { name: "Pending" })).toBeChecked();
 
-    fireEvent.click(screen.getByRole("button", { name: "Approved" }));
+    // choosing the decision already made is not a new one
+    fireEvent.click(screen.getByRole("radio", { name: "Pending" }));
+    expect(decide).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Approved" }));
     expect(decide).toHaveBeenCalledWith("approved");
   });
 
@@ -257,7 +260,7 @@ describe("Charts and ledger", () => {
     vi.restoreAllMocks();
   });
 
-  it("draws the charts with local SVG and names every mark", () => {
+  it("draws the charts with local SVG, names every bar and offers the months as a table", () => {
     const { container } = render(<ExpenseCharts items={[A, B]} currency="MYR" />);
     for (const name of [
       "Monthly expense trend",
@@ -267,12 +270,19 @@ describe("Charts and ledger", () => {
     ]) {
       expect(screen.getByRole("heading", { name })).toBeInTheDocument();
     }
-    expect(container.querySelectorAll("svg").length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelectorAll("svg.recharts-surface").length).toBeGreaterThanOrEqual(4);
     expect(container.querySelector("image, [href^='http']")).toBeNull();
-    expect(
-      screen.getByLabelText("2026-01: net MYR 100.00, tax MYR 6.00, other MYR 4.00, total MYR 110.00")
-    ).toBeInTheDocument();
     expect(screen.getByLabelText("Acme Sdn Bhd: MYR 110.00, 99.8% of spend")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show as a table" }));
+    const row = screen.getByRole("cell", { name: "2026-01" }).closest("tr") as HTMLElement;
+    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+      "2026-01",
+      "MYR 100.00",
+      "MYR 6.00",
+      "MYR 4.00",
+      "MYR 110.00",
+    ]);
   });
 
   it("charts say so when nothing matches", () => {
@@ -288,9 +298,9 @@ describe("Charts and ledger", () => {
       "/job/?id=a"
     );
     const row = screen.getByText("INV-A").closest("tr") as HTMLElement;
-    fireEvent.click(within(row).getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(row).getByRole("radio", { name: "Approve" }));
     expect(decide).toHaveBeenCalledWith("a", "approved");
-    fireEvent.click(within(row).getByRole("button", { name: "Reject" }));
+    fireEvent.click(within(row).getByRole("radio", { name: "Reject" }));
     expect(decide).toHaveBeenCalledWith("a", "rejected");
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search ledger" }), {
@@ -363,6 +373,12 @@ describe("Finance screen", () => {
 
   const kpi = (name: string) => screen.getByRole("group", { name });
 
+  /** Open a shadcn select by its label and take one of its options, by keyboard. */
+  function choose(label: string, option: string) {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: label }), { key: "Enter" });
+    fireEvent.keyDown(screen.getByRole("option", { name: option }), { key: "Enter" });
+  }
+
   it("keeps currencies apart and re-sums when the filters change", async () => {
     serve();
     render(<FinancePage />);
@@ -373,14 +389,13 @@ describe("Finance screen", () => {
     expect(kpi("Total spend")).toHaveTextContent("MYR 110.20");
     expect(screen.queryByText("INV-U")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Verification"), {
-      target: { value: "needs_review" },
-    });
+    choose("Verification", "Needs review");
     expect(kpi("Total spend")).toHaveTextContent("MYR 0.20");
     expect(kpi("Invoices processed")).toHaveTextContent("1");
 
-    fireEvent.click(screen.getByRole("tab", { name: "USD (1)" }));
-    fireEvent.change(screen.getByLabelText("Verification"), { target: { value: "all" } });
+    // Radix tabs choose on mouse down
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "USD (1)" }));
+    choose("Verification", "All");
     expect(kpi("Total spend")).toHaveTextContent("USD 93.50");
     expect(screen.getByText("INV-U")).toBeInTheDocument();
   });
@@ -392,7 +407,7 @@ describe("Finance screen", () => {
     expect(kpi("Action required")).toHaveTextContent("1 pending approval");
 
     const row = screen.getByText("INV-A").closest("tr") as HTMLElement;
-    fireEvent.click(within(row).getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(row).getByRole("radio", { name: "Approve" }));
 
     await waitFor(() => expect(kpi("Action required")).toHaveTextContent("0 pending approval"));
     expect(

@@ -1,6 +1,8 @@
+"use client";
+
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ApprovalStatus } from "@/lib/api";
 
 export const APPROVAL_LABELS: Record<ApprovalStatus, string> = {
@@ -19,13 +21,17 @@ export function ApprovalBadge({ status }: { status: ApprovalStatus }) {
   return <Badge variant={VARIANTS[status]}>{APPROVAL_LABELS[status]}</Badge>;
 }
 
-const PRESSED: Record<ApprovalStatus, string> = {
-  pending: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  approved: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
-  rejected: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
+// The chosen item is tinted like its badge.
+const CHOSEN: Record<ApprovalStatus, string> = {
+  pending:
+    "data-[state=on]:bg-amber-100 data-[state=on]:text-amber-900 dark:data-[state=on]:bg-amber-950 dark:data-[state=on]:text-amber-200",
+  approved:
+    "data-[state=on]:bg-emerald-100 data-[state=on]:text-emerald-900 dark:data-[state=on]:bg-emerald-950 dark:data-[state=on]:text-emerald-200",
+  rejected:
+    "data-[state=on]:bg-red-100 data-[state=on]:text-red-900 dark:data-[state=on]:bg-red-950 dark:data-[state=on]:text-red-200",
 };
 
-/** Three buttons, one pressed. `labels` renames them, for use as actions in a table row. */
+/** Three choices, one on. `labels` renames them, for use as actions in a table row. */
 export function ApprovalControl({
   status,
   onChange,
@@ -40,28 +46,23 @@ export function ApprovalControl({
   groupLabel?: string;
 }) {
   return (
-    <div
-      role="group"
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      size="sm"
       aria-label={groupLabel}
-      className="inline-flex overflow-hidden rounded-md border border-neutral-300 dark:border-neutral-700"
+      value={status}
+      disabled={disabled}
+      // choosing the one already on sends "", which is not a new decision
+      onValueChange={(next) => {
+        if (next && next !== status) onChange(next as ApprovalStatus);
+      }}
     >
       {(Object.keys(labels) as ApprovalStatus[]).map((option) => (
-        <button
-          key={option}
-          type="button"
-          aria-pressed={status === option}
-          disabled={disabled}
-          onClick={() => {
-            if (option !== status) onChange(option);
-          }}
-          className={cn(
-            "px-2.5 py-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-neutral-400 disabled:opacity-50",
-            status === option ? PRESSED[option] : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
-          )}
-        >
+        <ToggleGroupItem key={option} value={option} className={`text-xs ${CHOSEN[option]}`}>
           {labels[option]}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }

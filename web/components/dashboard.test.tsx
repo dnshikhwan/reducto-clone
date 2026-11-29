@@ -102,6 +102,23 @@ describe("Dashboard upload, job list and GPU panel", () => {
     expect(deletes[2]).toBeDisabled();
   });
 
+  it("Delete asks first, and only the confirmation deletes", async () => {
+    const mockedDelete = vi.mocked(api.deleteJob).mockResolvedValue();
+    const onRefresh = vi.fn();
+    render(<JobList jobs={[makeJob({ id: "9", name: "old.pdf" })]} onRefresh={onRefresh} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent('Delete "old.pdf"?');
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(mockedDelete).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete invoice" }));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    expect(mockedDelete).toHaveBeenCalledWith("9");
+  });
+
   it("dropping three files, one refused: two are uploaded and the refusal's reason is shown", async () => {
     const mockedUpload = vi.mocked(api.uploadJob);
     mockedUpload.mockImplementation(async (file: File) => {

@@ -4,7 +4,18 @@ import * as React from "react";
 import { ExpenseCharts } from "@/components/expense-charts";
 import { ExpenseLedger } from "@/components/expense-ledger";
 import { NavHeader } from "@/components/nav-header";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   fetchFinanceExpenses,
   updateJobApproval,
@@ -20,15 +31,45 @@ import {
   type Filters,
 } from "@/lib/finance";
 
-const FIELD =
-  "h-9 rounded-md border border-neutral-300 bg-white px-2 text-sm dark:border-neutral-700 dark:bg-neutral-900";
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1 text-xs text-neutral-500 dark:text-neutral-400">
-      {label}
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
       {children}
-    </label>
+    </div>
+  );
+}
+
+function Choice({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: [value: string, label: string][];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field id={id} label={label}>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="w-40">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map(([option, text]) => (
+            <SelectItem key={option} value={option}>
+              {text}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
   );
 }
 
@@ -42,10 +83,10 @@ function Kpi({
   children?: React.ReactNode;
 }) {
   return (
-    <Card role="group" aria-label={label} className="space-y-1 p-4">
-      <p className="text-xs text-neutral-500 dark:text-neutral-400">{label}</p>
+    <Card role="group" aria-label={label} className="gap-1 p-4">
+      <p className="text-xs text-muted-foreground">{label}</p>
       <p className="text-2xl font-semibold tracking-tight">{value}</p>
-      <div className="text-xs text-neutral-500 dark:text-neutral-400">{children}</div>
+      <div className="space-y-1 text-xs text-muted-foreground">{children}</div>
     </Card>
   );
 }
@@ -125,86 +166,73 @@ export default function FinancePage() {
       />
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200"
-        >
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {!report ? (
-        !error && <p className="text-sm text-neutral-500">Loading expenses…</p>
+        !error && <p className="text-sm text-muted-foreground">Loading expenses…</p>
       ) : !currency ? (
-        <p className="rounded-lg border border-neutral-200 p-8 text-center text-sm text-neutral-500 dark:border-neutral-800">
+        <Card className="p-8 text-center text-sm text-muted-foreground">
           No finished invoices yet. Upload one on the Admin / Upload tab.
-        </p>
+        </Card>
       ) : (
-        <>
+        <Tabs value={currency} onValueChange={setChosen} className="gap-6">
           <section aria-label="Filters" className="flex flex-wrap items-end gap-4">
-            <div role="tablist" aria-label="Currency" className="flex gap-1">
+            <TabsList aria-label="Currency" className="h-auto flex-wrap">
               {currencies.map((c) => (
-                <button
-                  key={c.code}
-                  type="button"
-                  role="tab"
-                  aria-selected={c.code === currency}
-                  onClick={() => setChosen(c.code)}
-                  className={`h-9 rounded-md border px-3 text-sm font-medium ${
-                    c.code === currency
-                      ? "border-neutral-900 bg-neutral-900 text-neutral-50 dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900"
-                      : "border-neutral-300 dark:border-neutral-700"
-                  }`}
-                >
+                <TabsTrigger key={c.code} value={c.code}>
                   {currencyLabel(c.code)} ({c.count})
-                </button>
+                </TabsTrigger>
               ))}
-            </div>
-            <Field label="Verification">
-              <select
-                className={FIELD}
-                value={filters.verification}
-                onChange={(e) =>
-                  change({ verification: e.target.value as Filters["verification"] })
-                }
-              >
-                <option value="all">All</option>
-                <option value="verified">Verified only</option>
-                <option value="needs_review">Needs review</option>
-              </select>
-            </Field>
-            <Field label="Approval">
-              <select
-                className={FIELD}
-                value={filters.approval}
-                onChange={(e) => change({ approval: e.target.value as Filters["approval"] })}
-              >
-                <option value="all">All</option>
-                <option value="approved">Approved</option>
-                <option value="pending">Pending</option>
-                <option value="rejected">Rejected</option>
-              </select>
-            </Field>
-            <Field label="From">
-              <input
+            </TabsList>
+            <Choice
+              id="filter-verification"
+              label="Verification"
+              value={filters.verification}
+              options={[
+                ["all", "All"],
+                ["verified", "Verified only"],
+                ["needs_review", "Needs review"],
+              ]}
+              onChange={(value) => change({ verification: value as Filters["verification"] })}
+            />
+            <Choice
+              id="filter-approval"
+              label="Approval"
+              value={filters.approval}
+              options={[
+                ["all", "All"],
+                ["approved", "Approved"],
+                ["pending", "Pending"],
+                ["rejected", "Rejected"],
+              ]}
+              onChange={(value) => change({ approval: value as Filters["approval"] })}
+            />
+            <Field id="filter-from" label="From">
+              <Input
+                id="filter-from"
                 type="date"
-                className={FIELD}
+                className="w-40"
                 value={filters.from}
                 onChange={(e) => change({ from: e.target.value })}
               />
             </Field>
-            <Field label="To">
-              <input
+            <Field id="filter-to" label="To">
+              <Input
+                id="filter-to"
                 type="date"
-                className={FIELD}
+                className="w-40"
                 value={filters.to}
                 onChange={(e) => change({ to: e.target.value })}
               />
             </Field>
-            <Field label="Vendor">
-              <input
+            <Field id="filter-vendor" label="Vendor">
+              <Input
+                id="filter-vendor"
                 type="search"
-                className={FIELD}
+                className="w-48"
                 placeholder="Any vendor"
                 value={filters.vendor}
                 onChange={(e) => change({ vendor: e.target.value })}
@@ -212,38 +240,40 @@ export default function FinancePage() {
             </Field>
           </section>
 
-          <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Kpi label="Total spend" value={money(sum.totalSpend)}>
-              <p>
-                Verified {money(sum.verifiedSpend)} ({share(sum.verifiedSpend)}) · Needs review{" "}
-                {money(sum.reviewSpend)} ({share(sum.reviewSpend)})
-              </p>
-              {sum.rejectedSpend !== 0 && <p>Includes {money(sum.rejectedSpend)} rejected</p>}
-              {sum.missingTotal > 0 && (
-                <p>{plural(sum.missingTotal, "invoice")} without a grand total, not counted</p>
-              )}
-            </Kpi>
-            <Kpi label="Net spend" value={money(sum.netTotal)}>
-              <p>Total tax {money(sum.totalTax)}</p>
-            </Kpi>
-            <Kpi label="Invoices processed" value={String(sum.count)}>
-              <p>Average {money(sum.averageSpend)} per invoice</p>
-            </Kpi>
-            <Kpi label="Action required" value={String(sum.pending)}>
-              <p>{plural(sum.pending, "pending approval")}</p>
-              <p>{sum.needsReview} needing review</p>
-            </Kpi>
-          </section>
+          <TabsContent value={currency} className="space-y-6">
+            <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Kpi label="Total spend" value={money(sum.totalSpend)}>
+                <p>
+                  Verified {money(sum.verifiedSpend)} ({share(sum.verifiedSpend)}) · Needs review{" "}
+                  {money(sum.reviewSpend)} ({share(sum.reviewSpend)})
+                </p>
+                {sum.rejectedSpend !== 0 && <p>Includes {money(sum.rejectedSpend)} rejected</p>}
+                {sum.missingTotal > 0 && (
+                  <p>{plural(sum.missingTotal, "invoice")} without a grand total, not counted</p>
+                )}
+              </Kpi>
+              <Kpi label="Net spend" value={money(sum.netTotal)}>
+                <p>Total tax {money(sum.totalTax)}</p>
+              </Kpi>
+              <Kpi label="Invoices processed" value={String(sum.count)}>
+                <p>Average {money(sum.averageSpend)} per invoice</p>
+              </Kpi>
+              <Kpi label="Action required" value={String(sum.pending)}>
+                <p>{plural(sum.pending, "pending approval")}</p>
+                <p>{sum.needsReview} needing review</p>
+              </Kpi>
+            </section>
 
-          <ExpenseCharts items={items} currency={currency} />
-          <ExpenseLedger
-            key={currency}
-            items={items}
-            currency={currency}
-            savingId={savingId}
-            onSetApproval={(id, status) => void setApproval(id, status)}
-          />
-        </>
+            <ExpenseCharts items={items} currency={currency} />
+            <ExpenseLedger
+              key={currency}
+              items={items}
+              currency={currency}
+              savingId={savingId}
+              onSetApproval={(id, status) => void setApproval(id, status)}
+            />
+          </TabsContent>
+        </Tabs>
       )}
     </main>
   );
