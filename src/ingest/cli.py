@@ -15,7 +15,7 @@ from ingest.parse import ParseError, parse_file
 
 
 def _evaluate(args: argparse.Namespace) -> int:
-    report = evaluate(args.directory)
+    report = evaluate(args.directory, mode=args.mode)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report["summary"], indent=2))
@@ -86,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
     measure = commands.add_parser("evaluate", help="measure accuracy on a dataset")
     measure.add_argument("directory", type=Path)
     measure.add_argument("--out", type=Path, required=True)
+    measure.add_argument("--mode", choices=("hybrid", "direct"), default="hybrid",
+                         help="invoice extraction mode: hybrid (default) or direct LLM baseline")
     measure.set_defaults(run=_evaluate)
     web = commands.add_parser("serve", help="run the local web dashboard on 127.0.0.1")
     web.add_argument("--port", type=int, default=8000)

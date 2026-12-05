@@ -241,6 +241,19 @@ On the 20 multi-layout English & Malay invoices (`--suite multi-layout --seeds 2
 
 On the same 20 invoices, digital cell accuracy was 100.0% (`0 / 9` `verified_but_wrong`) and scan cell accuracy was 94.34% (`4 / 9` `verified_but_wrong` from non-numeric/structural cell differences, plus 2 `low_confidence` cases on `sectioned-tax`).
 
+**Head-to-head: Direct LLM vs. Hybrid pipeline** on the exact same 20 multi-layout invoices + 20 OCR-corrupted copies (same Qwen3.5 4B model, temp 0, JSON-schema constrained; [docs/results/direct-llm-comparison.md](docs/results/direct-llm-comparison.md)):
+
+| Metric | Direct LLM (`Markdown → JSON`) | Hybrid (`LLM labels → code copies & verifies`) |
+|---|---|---|
+| Header + total field F1 (20 clean) | 96.2% (152 / 158) | **100.0% (158 / 158)** |
+| Line-item exact accuracy (96 items) | 60.4% (58 / 96) | **100.0% (96 / 96)** |
+| Bounding-box provenance | 0.0% | **100.0%** |
+| Silent numeric error rate (clean) | 40.0% (8 / 20) | **0.0% (0 / 18 verified)** |
+| OCR-corruption catch rate (10 digit mutations + 10 dropped rows) | 0.0% (0 / 20) | **100.0% (20 / 20)** |
+| Avg model time / invoice | 22.5 s | 23.6 s (+1.1 s) |
+
+Reproduce with `uv run python scripts/compare_direct_llm.py data/multi-layout --out out/direct-llm-comparison.json`.
+
 On the owner's real two-page sample invoice (5 tables, 18 line items across 4 sections, 4 tax codes, 10 totals rows; [docs/results/invoice-checking.md](docs/results/invoice-checking.md)):
 
 - Status is `verified` with 0 unconfirmed figures, and every line item, section, subtotal, tax row, charge, total and header detail matches the printed page.
@@ -281,7 +294,7 @@ This installs PaddleOCR-VL-1.6 and Qwen3.5 4B; add `--with-glm` for GLM-OCR, the
 
 ## Roadmap
 
-- Held-out real invoice evaluation across multiple suppliers, plus direct LLM comparison
+- Held-out real invoice evaluation across multiple suppliers
 - Local vision-model fallback for failed pages and tables
 - End-to-end latency & SQLite finance query optimization
 - More statement checks: assets = liabilities + equity, empty-cell ratio, Docling confidence

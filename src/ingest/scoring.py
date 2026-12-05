@@ -35,6 +35,71 @@ class FieldScore:
     matches: list[FieldMatch]
 
 
+@dataclass(frozen=True)
+class LineItemScore:
+    expected_items: int
+    predicted_items: int
+    exact_items: int
+    expected_nums: int
+    matched_nums: int
+
+
+_LINE_NUM_FIELDS = ("qty", "unit_price", "net_amount")
+_LEADING_QTY = re.compile(r"^\s*([(-]?\d[\d,]*(?:\.\d+)?\)?)")
+
+
+def _parse_item_num(field: str, value) -> Decimal | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    parsed = parse_number(text)
+    if parsed is not None:
+        return parsed
+    if field == "qty":
+        if match := _LEADING_QTY.match(text):
+            return parse_number(match.group(1))
+    return None
+
+
+def score_line_items(truth_items: list[dict], form: dict) -> LineItemScore:
+    """Compare extracted line-item numeric tuples (qty, unit_price, net_amount) against truth."""
+    pred_items = form.get("line_items") if isinstance(form.get("line_items"), list) else []
+    unused = [
+        {k: _parse_item_num(k, item.get(k)) for k in _LINE_NUM_FIELDS}
+        for item in pred_items
+        if isinstance(item, dict)
+    ]
+    expected_nums = 0
+    matched_nums = 0
+    exact_items = 0
+    for truth in truth_items:
+        exp = {k: _parse_item_num(k, truth.get(k)) for k in _LINE_NUM_FIELDS}
+        present = [k for k in _LINE_NUM_FIELDS if exp[k] is not None]
+        expected_nums += len(present)
+        if not unused:
+            continue
+
+        def _matches(pred: dict[str, Decimal | None]) -> int:
+            return sum(pred[k] is not None and pred[k] == exp[k] for k in present)
+
+        best_idx = max(range(len(unused)), key=lambda i: _matches(unused[i]))
+        hits = _matches(unused[best_idx])
+        if hits > 0:
+            unused.pop(best_idx)
+            matched_nums += hits
+            if hits == len(present):
+                exact_items += 1
+    return LineItemScore(
+        expected_items=len(truth_items),
+        predicted_items=len(pred_items),
+        exact_items=exact_items,
+        expected_nums=expected_nums,
+        matched_nums=matched_nums,
+    )
+
+
 def _normal(text: str) -> str:
     return re.sub(r"[\s,]+", "", text).lower()
 

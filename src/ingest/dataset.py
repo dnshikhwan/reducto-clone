@@ -145,6 +145,7 @@ def _layout_table_details(rng: random.Random, seed: int) -> tuple[list, list[lis
         ["Currency", currency],
     ]
     rows = [["No", "Description", "Qty", "Unit Price", "Amount"]]
+    items_truth = []
     subtotal = Decimal(0)
     for num, name in enumerate(_EN_ITEMS[:5], 1):
         qty = rng.randint(1, 15)
@@ -152,6 +153,8 @@ def _layout_table_details(rng: random.Random, seed: int) -> tuple[list, list[lis
         net = _money(qty * price)
         subtotal += net
         rows.append([str(num), name, str(qty), _fmt(price), _fmt(net)])
+        items_truth.append({"qty": str(qty), "unit_price": format(price, "f"),
+                            "net_amount": format(net, "f")})
     tax = _money(subtotal * Decimal("0.08"))
     total = subtotal + tax
     rows += [
@@ -181,7 +184,7 @@ def _layout_table_details(rng: random.Random, seed: int) -> tuple[list, list[lis
         "document.currency": currency,
         "totals.invoice_total": format(total, "f"),
     }
-    return flow, [details, rows], fields
+    return flow, [details, rows], fields, items_truth
 
 
 def _layout_freetext_header(rng: random.Random, seed: int) -> tuple[list, list[list[list[str]]], dict]:
@@ -196,6 +199,7 @@ def _layout_freetext_header(rng: random.Random, seed: int) -> tuple[list, list[l
     currency = "USD"
 
     rows = [["#", "Description", "Qty", "Unit Price", "Disc %", "Net Amount"]]
+    items_truth = []
     net_sum = Decimal(0)
     for num, name in enumerate(_EN_ITEMS[:5], 1):
         qty = rng.randint(2, 12)
@@ -207,6 +211,8 @@ def _layout_freetext_header(rng: random.Random, seed: int) -> tuple[list, list[l
             str(num), name, str(qty), _fmt(price),
             f"{int(disc)}%" if disc else "-", _fmt(net),
         ])
+        items_truth.append({"qty": str(qty), "unit_price": format(price, "f"),
+                            "net_amount": format(net, "f")})
     tax = _money(net_sum * Decimal("0.08"))
     total = net_sum + tax
     totals = [
@@ -241,7 +247,7 @@ def _layout_freetext_header(rng: random.Random, seed: int) -> tuple[list, list[l
         "document.currency": currency,
         "totals.invoice_total": format(total, "f"),
     }
-    return flow, [rows, totals], fields
+    return flow, [rows, totals], fields, items_truth
 
 
 def _layout_malay_freetext(rng: random.Random, seed: int) -> tuple[list, list[list[list[str]]], dict]:
@@ -256,6 +262,7 @@ def _layout_malay_freetext(rng: random.Random, seed: int) -> tuple[list, list[li
     currency = "MYR"
 
     rows = [["Bil", "Perihalan", "Kuantiti", "Harga Seunit (RM)", "Jumlah (RM)"]]
+    items_truth = []
     subtotal = Decimal(0)
     for num, name in enumerate(_MALAY_ITEMS[:5], 1):
         qty = rng.randint(1, 15)
@@ -263,6 +270,8 @@ def _layout_malay_freetext(rng: random.Random, seed: int) -> tuple[list, list[li
         net = _money(qty * price)
         subtotal += net
         rows.append([str(num), name, str(qty), _fmt(price), _fmt(net)])
+        items_truth.append({"qty": str(qty), "unit_price": format(price, "f"),
+                            "net_amount": format(net, "f")})
     tax = _money(subtotal * Decimal("0.08"))
     total = subtotal + tax
     rows += [
@@ -293,7 +302,7 @@ def _layout_malay_freetext(rng: random.Random, seed: int) -> tuple[list, list[li
         "document.currency": currency,
         "totals.invoice_total": format(total, "f"),
     }
-    return flow, [rows], fields
+    return flow, [rows], fields, items_truth
 
 
 def _layout_sectioned_tax(rng: random.Random, seed: int) -> tuple[list, list[list[list[str]]], dict]:
@@ -308,6 +317,7 @@ def _layout_sectioned_tax(rng: random.Random, seed: int) -> tuple[list, list[lis
     currency = "SGD"
 
     rows = [["#", "Description", "Qty", "Unit Price", "Net Amt", "Tax", "Tax Amt"]]
+    items_truth = []
     extra: list = []
     line_num = 1
     hw_sub = Decimal(0)
@@ -326,6 +336,8 @@ def _layout_sectioned_tax(rng: random.Random, seed: int) -> tuple[list, list[lis
         hw_sub += net
         sr_tax += tax
         rows.append([str(line_num), name, str(qty), _fmt(price), _fmt(net), "SR", _fmt(tax)])
+        items_truth.append({"qty": str(qty), "unit_price": format(price, "f"),
+                            "net_amount": format(net, "f")})
         line_num += 1
     extra.append(("FONTNAME", (0, len(rows)), (-1, len(rows)), "Helvetica-Bold"))
     rows.append(["", "Section Subtotal - Hardware", "", "", _fmt(hw_sub), "", ""])
@@ -340,6 +352,8 @@ def _layout_sectioned_tax(rng: random.Random, seed: int) -> tuple[list, list[lis
         net = _money(qty * price)
         svc_sub += net
         rows.append([str(line_num), name, str(qty), _fmt(price), _fmt(net), "ZR", "0.00"])
+        items_truth.append({"qty": str(qty), "unit_price": format(price, "f"),
+                            "net_amount": format(net, "f")})
         line_num += 1
     extra.append(("FONTNAME", (0, len(rows)), (-1, len(rows)), "Helvetica-Bold"))
     rows.append(["", "Section Subtotal - Services", "", "", _fmt(svc_sub), "", ""])
@@ -388,7 +402,7 @@ def _layout_sectioned_tax(rng: random.Random, seed: int) -> tuple[list, list[lis
         "document.currency": currency,
         "totals.invoice_total": format(grand, "f"),
     }
-    return flow, [rows, tax_rows, totals_rows], fields
+    return flow, [rows, tax_rows, totals_rows], fields, items_truth
 
 
 def _layout_compact_prose(rng: random.Random, seed: int) -> tuple[list, list[list[list[str]]], dict]:
@@ -403,6 +417,7 @@ def _layout_compact_prose(rng: random.Random, seed: int) -> tuple[list, list[lis
     currency = "EUR"
 
     rows = [["No", "Item Description", "Qty", "Unit Price", "Amount"]]
+    items_truth = []
     subtotal = Decimal(0)
     for num, name in enumerate(_EN_ITEMS[1:6], 1):
         qty = rng.randint(1, 10)
@@ -411,6 +426,8 @@ def _layout_compact_prose(rng: random.Random, seed: int) -> tuple[list, list[lis
         net = _money(qty * price)
         subtotal += net
         rows.append([str(num), name, f"{qty} {unit}", _fmt(price), _fmt(net)])
+        items_truth.append({"qty": str(qty), "unit_price": format(price, "f"),
+                            "net_amount": format(net, "f")})
     tax = _money(subtotal * Decimal("0.10"))
     total = subtotal + tax
     rows += [
@@ -437,7 +454,7 @@ def _layout_compact_prose(rng: random.Random, seed: int) -> tuple[list, list[lis
         "document.currency": currency,
         "totals.invoice_total": format(total, "f"),
     }
-    return flow, [rows], fields
+    return flow, [rows], fields, items_truth
 
 
 _MULTI_LAYOUTS = (
@@ -454,7 +471,7 @@ def _generate_multi_layout(out_dir: Path, seeds: tuple[int, ...]) -> list[dict]:
     for seed in seeds:
         for layout_name, builder in _MULTI_LAYOUTS:
             rng = random.Random(f"{layout_name}-{seed}")
-            flow, tables, fields = builder(rng, seed)
+            flow, tables, fields, line_items = builder(rng, seed)
             digital = out_dir / f"{layout_name}-{seed}-digital.pdf"
             scan = out_dir / f"{layout_name}-{seed}-scan.pdf"
             _build_pdf(digital, flow)
@@ -468,6 +485,7 @@ def _generate_multi_layout(out_dir: Path, seeds: tuple[int, ...]) -> list[dict]:
                     "layout": layout_name,
                     "tables": tables,
                     "fields": fields,
+                    "line_items": line_items,
                 })
     return cases
 
