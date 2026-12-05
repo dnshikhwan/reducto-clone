@@ -187,6 +187,61 @@ export function AccuracyView({
             </Table>
           </Section>
 
+          {report.summary.field_metrics && (
+            <Section title="Extracted fields">
+              <div className="mb-4 grid gap-3 sm:grid-cols-4">
+                <Stat label="Field recall">
+                  <div className="text-lg font-semibold">
+                    {formatPct(report.summary.field_metrics.recall)}
+                  </div>
+                </Stat>
+                <Stat label="Field precision">
+                  <div className="text-lg font-semibold">
+                    {formatPct(report.summary.field_metrics.precision)}
+                  </div>
+                </Stat>
+                <Stat label="Field F1">
+                  <div className="text-lg font-semibold">
+                    {formatPct(report.summary.field_metrics.f1)}
+                  </div>
+                </Stat>
+                <Stat label="Box provenance">
+                  <div className="text-lg font-semibold">
+                    {formatPct(report.summary.field_metrics.provenance)}
+                  </div>
+                </Stat>
+              </div>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Field</TableHead>
+                    <TableHead>Correct</TableHead>
+                    <TableHead>Recall</TableHead>
+                    <TableHead>Precision</TableHead>
+                    <TableHead>F1</TableHead>
+                    <TableHead>Provenance</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {Object.entries(report.summary.field_metrics.by_field).map(
+                    ([fieldId, metrics]) => (
+                      <TableRow key={fieldId}>
+                        <TableCell className="font-medium">{fieldId}</TableCell>
+                        <TableCell>
+                          {metrics.correct} / {metrics.expected}
+                        </TableCell>
+                        <TableCell>{formatPct(metrics.recall)}</TableCell>
+                        <TableCell>{formatPct(metrics.precision)}</TableCell>
+                        <TableCell>{formatPct(metrics.f1)}</TableCell>
+                        <TableCell>{formatPct(metrics.provenance)}</TableCell>
+                      </TableRow>
+                    )
+                  )}
+                </TableBody>
+              </Table>
+            </Section>
+          )}
+
           <Section title="Cases">
             <Table>
               <TableHeader>
@@ -197,6 +252,7 @@ export function AccuracyView({
                   <TableHead>Status</TableHead>
                   <TableHead>Cells</TableHead>
                   <TableHead>Numbers</TableHead>
+                  {report.summary.field_metrics && <TableHead>Fields</TableHead>}
                   <TableHead>Time</TableHead>
                 </TableRow>
               </TableHeader>
@@ -215,6 +271,13 @@ export function AccuracyView({
                     <TableCell>
                       {c.score.nums_found} / {c.score.nums}
                     </TableCell>
+                    {report.summary.field_metrics && (
+                      <TableCell>
+                        {c.field_score
+                          ? `${c.field_score.correct} / ${c.field_score.expected}`
+                          : "–"}
+                      </TableCell>
+                    )}
                     <TableCell>{c.seconds.toFixed(1)} s</TableCell>
                   </TableRow>
                 ))}

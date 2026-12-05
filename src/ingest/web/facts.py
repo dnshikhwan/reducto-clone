@@ -117,14 +117,23 @@ def _cell_boxes(doc: ParsedDocument, form: dict) -> dict[Cell, PageBox]:
     return boxes
 
 
-def _text_box(doc: ParsedDocument, phrase: str | None) -> PageBox | None:
+def _text_box(doc: ParsedDocument, phrase: str | None,
+              cell_boxes: dict[Cell, PageBox] | None = None) -> PageBox | None:
     if not phrase:
         return None
-    pattern = re.compile(rf"(?<!\w){re.escape(phrase)}(?!\w)")
+    left = r"(?<!\w)" if re.match(r"\w", phrase[0]) else ""
+    right = r"(?!\w)" if re.match(r"\w", phrase[-1]) else ""
+    pattern = re.compile(rf"{left}{re.escape(phrase)}{right}")
     for block in doc.texts:
         cleaned = html.unescape(block.text).replace("\\_", "_")
         if pattern.search(cleaned):
             return page_box(block.bbox, block.page, doc.page_sizes.get(block.page))
+    if cell_boxes:
+        for t, table in enumerate(doc.tables):
+            for r, row in enumerate(table.rows):
+                for c, cell in enumerate(row):
+                    if pattern.search(cell) and (t, r, c) in cell_boxes:
+                        return cell_boxes[(t, r, c)]
     return None
 
 
@@ -140,8 +149,8 @@ def facts_from(doc: ParsedDocument, form: dict) -> Facts:
             src = sources[value_id]
             cell = (src["table"], src["row"], src["column"])
             box = cell_boxes.get(cell)
-        elif value_id in ("document.vendor", "document.customer") and text:
-            box = _text_box(doc, text)
+        elif value_id.startswith("document.") and text:
+            box = _text_box(doc, text, cell_boxes)
         values.append(Value(id=value_id, text=text, cell=cell, box=box, label=label))
 
     document = form.get("document", {})

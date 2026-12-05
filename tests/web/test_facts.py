@@ -41,6 +41,26 @@ def test_vendor_box_is_the_text_block_with_the_phrase():
     assert customer.box is None
 
 
+def test_free_text_detail_fields_get_text_block_boxes():
+    from dataclasses import replace
+    from ingest.models import TextBlock
+
+    doc = replace(
+        fixture_doc(),
+        texts=[
+            TextBlock("Tax invoice — Kedai Contoh Sdn Bhd", 1, Box(60, 80, 240, 160, "TOPLEFT")),
+            TextBlock("PO Number: PO-FREE-99", 1, Box(60, 200, 300, 240, "TOPLEFT")),
+        ],
+    )
+    form = fixture_form(doc)
+    form["document"]["po_number"] = "PO-FREE-99"
+    facts = facts_from(doc, form)
+    po = {v.id: v for v in facts.values}["document.po_number"]
+    assert po.text == "PO-FREE-99"
+    assert po.cell is None
+    assert po.box == PageBox(1, 0.1, 0.25, 0.4, 0.05)
+
+
 def test_empty_field_is_a_value_without_text():
     facts = facts_from(fixture_doc(), fixture_form())
     values = {v.id: v for v in facts.values}
