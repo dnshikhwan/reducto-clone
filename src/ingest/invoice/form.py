@@ -21,13 +21,24 @@ _LINE_FIELDS = ("line", "sku", "description", "section", "qty", "uom", "unit_pri
 _TOTAL_FIELDS = ("gross", "discounts", "net_total", "total_tax", "rounding", "invoice_total",
                  "deposit", "balance_due")
 _TAX_FIELDS = ("taxable", "rate", "tax")
-_START = 1500  # the names are looked for in this much of the page text
+_START = 1500  # the header fields are looked for in this much of the page text
 
-_NAME_PROMPT = """Here is the start of an invoice:
+_FIELD_GUIDE = {
+    "vendor": "- vendor: the name of the business that issued the invoice",
+    "customer": "- customer: the name of the business billed",
+    "invoice_number": "- invoice_number: the invoice reference or number (e.g. Invoice No, No. Invois)",
+    "invoice_date": "- invoice_date: the date the invoice was issued (e.g. Invoice Date, Tarikh Invois)",
+    "due_date": "- due_date: the payment due date (e.g. Due Date, Tarikh Matang)",
+    "currency": "- currency: the printed currency code (e.g. MYR, USD, SGD, EUR)",
+    "po_number": "- po_number: the buyer's purchase order number (e.g. PO Number, No. Pesanan)",
+}
+
+_HEADER_PROMPT = """Here is the start of an invoice:
 
 {text}
 
-Copy, word for word, the name of the vendor (the business that issued the invoice) and of the customer (the business billed). Answer with an empty string for one that is not written there."""
+Copy each requested field word for word, exactly as printed in the text above. Return only the value without its label (for example "INV-001", not "Invoice No: INV-001"). Answer with an empty string for any field that is not written there:
+{guide}"""
 
 Sources = dict[str, Source]
 
@@ -47,7 +58,9 @@ def standard_form(doc: ParsedDocument, labels: list[TableLabel], result: Invoice
                   ask: Ask) -> dict:
     """The invoice in the standard form, as plain JSON values."""
     sources: Sources = {}
-    document = _details(doc.tables, labels, sources) | _names(doc.markdown, ask)
+    details = _details(doc.tables, labels, sources)
+    missing = [name for name in _DETAIL_FIELDS if details[name] is None]
+    document = details | _header_from_text(doc.markdown, missing, ask)
 
     line_items = []
     for i, item in enumerate(result.items.items):
@@ -124,22 +137,31 @@ def _beside_label(row: list[str]) -> tuple[int, str] | None:
     return column, text
 
 
-def _names(markdown: str, ask: Ask) -> dict:
-    """The vendor and customer. The model picks each phrase; it is kept only if the start of
-    the page text has it word for word."""
+def _appears_verbatim(phrase: str, text: str) -> bool:
+    if not phrase:
+        return False
+    left = r"(?<!\w)" if re.match(r"\w", phrase[0]) else ""
+    right = r"(?!\w)" if re.match(r"\w", phrase[-1]) else ""
+    return re.search(rf"{left}{re.escape(phrase)}{right}", text) is not None
+
+
+def _header_from_text(markdown: str, missing_details: list[str], ask: Ask) -> dict:
+    """Vendor, customer, and any detail fields not found in a details table. The model picks
+    each phrase; it is kept only if the start of the page text has it word for word."""
+    fields = [*_NAME_FIELDS, *missing_details]
     # Docling's Markdown escapes "&" and "_", which the page does not print.
     text = html.unescape(markdown).replace("\\_", "_")[:_START]
     if not text.strip():
-        return dict.fromkeys(_NAME_FIELDS)
-    schema = {"type": "object", "properties": {name: {"type": "string"} for name in _NAME_FIELDS},
-              "required": list(_NAME_FIELDS)}
-    answer = ask(_NAME_PROMPT.format(text=text), schema)
-    names = {}
-    for name in _NAME_FIELDS:
+        return dict.fromkeys(fields)
+    schema = {"type": "object", "properties": {name: {"type": "string"} for name in fields},
+              "required": fields}
+    guide = "\n".join(_FIELD_GUIDE[name] for name in fields)
+    answer = ask(_HEADER_PROMPT.format(text=text, guide=guide), schema)
+    found = {}
+    for name in fields:
         phrase = str(answer.get(name) or "").strip()
-        written = phrase and re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text)
-        names[name] = phrase if written else None
-    return names
+        found[name] = phrase if _appears_verbatim(phrase, text) else None
+    return found
 
 
 def _check(check: CheckResult) -> dict:

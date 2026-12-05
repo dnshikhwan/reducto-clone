@@ -6,7 +6,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from ingest.checks import check_document
-from ingest.dataset import generate
+from ingest.dataset import SUITES, generate
 from ingest.evaluate import evaluate
 from ingest.invoice.form import process_invoice, unavailable_form
 from ingest.llm import LocalModel, ModelError
@@ -23,7 +23,8 @@ def _evaluate(args: argparse.Namespace) -> int:
 
 
 def _make_dataset(args: argparse.Namespace) -> int:
-    print(generate(args.directory))
+    seeds = tuple(range(1, args.seeds + 1))
+    print(generate(args.directory, seeds=seeds, suite=args.suite))
     return 0
 
 
@@ -77,6 +78,10 @@ def main(argv: list[str] | None = None) -> int:
     parse.set_defaults(run=_parse)
     dataset = commands.add_parser("make-dataset", help="generate test documents with answers")
     dataset.add_argument("directory", type=Path)
+    dataset.add_argument("--suite", choices=SUITES, default="default",
+                         help="dataset layout suite to generate")
+    dataset.add_argument("--seeds", type=int, default=3,
+                         help="number of random seeds to generate (default: 3)")
     dataset.set_defaults(run=_make_dataset)
     measure = commands.add_parser("evaluate", help="measure accuracy on a dataset")
     measure.add_argument("directory", type=Path)

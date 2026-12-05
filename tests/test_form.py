@@ -118,6 +118,80 @@ def test_names_are_matched_against_the_text_without_markdown_escapes():
     assert form_of(markdown=markdown, names=names)["document"]["vendor"] == "Ali & Sons_MY"
 
 
+def test_missing_detail_fields_are_extracted_verbatim_from_free_text():
+    markdown = (
+        "## Apex Inc.\n"
+        "Bill To: Meridian Bhd\n"
+        "Invoice No: APX-2026-100\n"
+        "Invoice Date: 15 Mar 2026\n"
+        "Due Date: 14 Apr 2026\n"
+        "PO Number: PO-884\n"
+        "Currency: USD\n"
+    )
+    answers = {
+        "vendor": "Apex Inc.",
+        "customer": "Meridian Bhd",
+        "invoice_number": "APX-2026-100",
+        "invoice_date": "15 Mar 2026",
+        "due_date": "14 Apr 2026",
+        "po_number": "PO-884",
+        "currency": "USD",
+    }
+    # Drop the document_details table (index 2) so all detail fields come from free text
+    tables = [*TABLES[:2], *TABLES[3:]]
+    labels = [*LABELS[:2], *LABELS[3:]]
+    form = form_of(tables=tables, labels=labels, markdown=markdown, names=answers)
+    assert form["document"] == answers
+    assert "document.invoice_number" not in form["sources"]
+
+
+def test_free_text_detail_fields_not_printed_verbatim_are_dropped():
+    markdown = "## Apex Inc.\nInvoice No: APX-2026-100\nInvoice Date: 15 Mar 2026\n"
+    answers = {
+        "vendor": "Apex Inc.",
+        "customer": "",
+        "invoice_number": "APX-2026-10",  # partial token
+        "invoice_date": "2026-03-15",     # reformatted, not verbatim
+        "due_date": "14 Apr 2026",        # invented
+        "po_number": "PO-999",            # invented
+        "currency": "USD",                # invented
+    }
+    tables = [*TABLES[:2], *TABLES[3:]]
+    labels = [*LABELS[:2], *LABELS[3:]]
+    doc = form_of(tables=tables, labels=labels, markdown=markdown, names=answers)["document"]
+    assert doc["vendor"] == "Apex Inc."
+    assert doc["invoice_number"] is None
+    assert doc["invoice_date"] is None
+    assert doc["due_date"] is None
+    assert doc["po_number"] is None
+    assert doc["currency"] is None
+
+
+def test_table_details_take_precedence_and_are_not_reasked_in_free_text():
+    asked_props = []
+    base = scripted(LABELS)
+
+    def ask(prompt, schema):
+        if "vendor" in schema["properties"]:
+            asked_props.append(set(schema["properties"]))
+            return {"vendor": "Kedai Contoh Sdn Bhd", "customer": "Example Buyer Bhd",
+                    "due_date": "31 Jan 2030", "po_number": "PO-FREE-1"}
+        return base(prompt, schema)
+
+    markdown = (
+        "## Kedai Contoh Sdn Bhd\nBill to: Example Buyer Bhd\n"
+        "Due Date: 31 Jan 2030\nPO Number: PO-FREE-1\n"
+    )
+    form = process_invoice(fixture_doc(markdown), ask)
+    # Table 2 already provided invoice_number, invoice_date, currency
+    assert asked_props == [{"vendor", "customer", "due_date", "po_number"}]
+    assert form["document"]["invoice_number"] == "EX-001"
+    assert form["document"]["due_date"] == "31 Jan 2030"
+    assert form["document"]["po_number"] == "PO-FREE-1"
+    assert "document.invoice_number" in form["sources"]
+    assert "document.po_number" not in form["sources"]
+
+
 @pytest.mark.parametrize("row,expected", [
     (["Invoice No.", ":", "EX-002"], "EX-002"),
     (["Invoice No.", ": EX-002"], "EX-002"),

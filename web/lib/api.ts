@@ -87,6 +87,21 @@ export interface ReportListItem {
   modified: string;
 }
 
+export interface FieldMetric {
+  expected: number;
+  predicted: number;
+  correct: number;
+  with_box: number;
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+  provenance: number | null;
+}
+
+export interface FieldMetricsSummary extends FieldMetric {
+  by_field: Record<string, FieldMetric>;
+}
+
 export interface ReportSummary {
   statuses: Record<string, number>;
   verified_but_wrong: number | null;
@@ -96,14 +111,18 @@ export interface ReportSummary {
   cell_accuracy: number | null;
   number_recall: number | null;
   seconds_per_page: number | null;
+  field_metrics?: FieldMetricsSummary;
   by_variant?: Record<string, ReportSummary>;
+  by_layout?: Record<string, ReportSummary>;
 }
 
 export interface ReportCase {
   id: string;
   variant: string;
   doc_type: string;
+  layout?: string;
   seconds: number;
+  model_seconds?: number;
   pages: number;
   error: string | null;
   status: string | null;
@@ -113,6 +132,12 @@ export interface ReportCase {
     cells_ok: number;
     nums: number;
     nums_found: number;
+  };
+  field_score?: {
+    expected: number;
+    predicted: number;
+    correct: number;
+    with_box: number;
   };
 }
 

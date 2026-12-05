@@ -165,4 +165,45 @@ describe("Accuracy report screen", () => {
     render(<AccuracyView reports={[]} selectedName={null} report={null} />);
     expect(screen.getByText(/ingest evaluate/)).toBeInTheDocument();
   });
+
+  it("renders extracted field metrics and per-field table when field_metrics is present", () => {
+    const base = makeReport();
+    const withFields = makeReport({
+      summary: {
+        ...base.summary,
+        field_metrics: {
+          expected: 16,
+          predicted: 16,
+          correct: 15,
+          with_box: 15,
+          recall: 0.9375,
+          precision: 0.9375,
+          f1: 0.9375,
+          provenance: 1.0,
+          by_field: {
+            "document.invoice_number": {
+              expected: 8,
+              predicted: 8,
+              correct: 8,
+              with_box: 8,
+              recall: 1.0,
+              precision: 1.0,
+              f1: 1.0,
+              provenance: 1.0,
+            },
+          },
+        },
+      },
+    });
+    render(
+      <AccuracyView
+        reports={[{ name: "multi.json", modified: "2026-12-05T00:00:00Z" }]}
+        selectedName="multi.json"
+        report={withFields}
+      />
+    );
+    expect(screen.getByText("Extracted fields")).toBeInTheDocument();
+    expect(screen.getByText("document.invoice_number")).toBeInTheDocument();
+    expect(screen.getByText("8 / 8")).toBeInTheDocument();
+  });
 });

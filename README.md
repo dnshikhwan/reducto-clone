@@ -198,20 +198,25 @@ Mark a test `@pytest.mark.slow` if it needs real models: Docling weights (downlo
 ```sh
 uv run ingest make-dataset data/synthetic
 uv run ingest evaluate data/synthetic --out out/revised.json
+
+# Multi-layout English & Malay invoice suite with ground-truth header fields:
+uv run ingest make-dataset data/multi-layout --suite multi-layout --seeds 2
+uv run ingest evaluate data/multi-layout --out out/multi-layout.json
 ```
 
-`make-dataset` creates 18 documents with known answers: invoices and short and long statements, each as a digital PDF and as a scan-like image PDF. `evaluate` starts one local model for all invoice cases in the dataset and reports:
+`make-dataset` creates 18 documents with known answers by default (invoices and short and long statements, each as a digital PDF and as a scan-like image PDF), or `--suite multi-layout` creates 5 distinct English & Malay invoice layouts (table details, free-text headers, Malay free-text, sectioned tax summaries, and compact borderless prose) with ground-truth header fields. `evaluate` starts one local model for all invoice cases in the dataset and reports:
 
 | Metric | Meaning |
 |---|---|
 | `cell_accuracy` | Share of expected non-empty cells read correctly in the right position (ignoring spaces, commas and case) |
 | `number_recall` | Share of expected numbers found anywhere in the matching table |
+| `field_metrics` | When `truth.json` includes `fields`: field-level precision, recall, F1 and bounding-box provenance across header fields (`vendor`, `customer`, `invoice_number`, `invoice_date`, `due_date`, `po_number`, `currency`) and `invoice_total` |
 | `statuses` | How many documents got each status |
 | `verified_but_wrong` | Share of `verified` documents with at least one wrong cell |
 | `seconds_per_page` | Docling parsing time per page; depends on the machine |
 | `errors` / `model_errors` | Documents that failed to parse, or where the local model failed |
 
-The summary is also split into digital and scan results.
+The summary is also split into digital and scan results (and per layout when `layout` is present).
 
 ### Current results
 
@@ -224,13 +229,25 @@ On the 18 generated documents ([docs/results/baseline.md](docs/results/baseline.
 
 13 documents were `verified` (all 6 invoices and 7 statements; none with a wrong cell), 5 `unverified` (statement scans that lost the grand total label) and 0 `low_confidence`. Each single-page generated invoice takes about 28s in total (~4.8s Docling parsing on CPU + ~23.3s Qwen3.5 4B labelling on a GTX 1060 6 GB).
 
+On the 20 multi-layout English & Malay invoices (`--suite multi-layout --seeds 2`, 158 ground-truth fields; [docs/results/multi-layout-headers.md](docs/results/multi-layout-headers.md)):
+
+| Metric | Before (tables only) | After (tables + verbatim free text) | Delta |
+|---|---|---|---|
+| Field recall | 50.6% (80 / 158) | 100.0% (158 / 158) | +49.4 pp |
+| Field precision | 100.0% (80 / 80) | 100.0% (158 / 158) | 0 false positives |
+| Field F1 | 67.2% | 100.0% | +32.8 pp |
+| Bounding-box provenance | 100.0% | 100.0% | 158 / 158 highlighted |
+| Avg model time / invoice | 21.0 s | 23.7 s | +2.7 s (0 extra LLM calls) |
+
+On the same 20 invoices, digital cell accuracy was 100.0% (`0 / 9` `verified_but_wrong`) and scan cell accuracy was 94.34% (`4 / 9` `verified_but_wrong` from non-numeric/structural cell differences, plus 2 `low_confidence` cases on `sectioned-tax`).
+
 On the owner's real two-page sample invoice (5 tables, 18 line items across 4 sections, 4 tax codes, 10 totals rows; [docs/results/invoice-checking.md](docs/results/invoice-checking.md)):
 
 - Status is `verified` with 0 unconfirmed figures, and every line item, section, subtotal, tax row, charge, total and header detail matches the printed page.
 - Total time is ~103s (19.7s Docling parsing + 82.9s Qwen3.5 4B labelling across 8 calls), using ~4.6 GiB of VRAM.
 - Changing any one of its 116 figure cells by 1, or removing any one of its 18 line items, never produces `verified` (0 of 134 corrupt copies).
 
-**Read these with care.** The prompts were tuned on that single real invoice, and the 18 synthetic documents use one font family, simple layouts and mild scan damage. Held-out invoices from other suppliers have not been tested yet.
+**Read these with care.** The prompts were tuned on that single real invoice, and the generated datasets use synthetic templates and mild scan damage. Held-out real invoices from other suppliers have not been tested yet.
 
 To measure on your own documents, put them in a folder with a `truth.json` in the same format as the generated one. Keep private documents under `data/private/`; `data/` and `out/` are ignored by git.
 
@@ -239,9 +256,8 @@ To measure on your own documents, put them in a folder with a `truth.json` in th
 What invoice and statement checking and the dashboard do **not** cover:
 
 - **Text is not verified.** `verified` checks numbers only: item descriptions, product codes, units of measure, vendor and customer names, dates, currency codes and reference numbers are not checked. A wrong name, date or PO number that was read looks normal.
-- **"Not found" may be the reader's fault.** Invoice number, date and PO number are currently read only from a table of document details. When a supplier prints them as ordinary page text outside a table, the dashboard shows "not found" even though they are on the page.
-- **Vendor and customer extraction is largely untested.** For invoices, the model picks an exact phrase from the first 1,500 characters of the Markdown and code keeps it only if it appears word for word; this has only been tested on the sample invoice.
-- **Only one real invoice layout tested.** Held-out invoices from other suppliers have not been run yet.
+- **Free-text header extraction only inspects the first 1,500 characters.** Missing detail fields (`invoice_number`, `invoice_date`, `due_date`, `currency`, `po_number`) and vendor/customer names are looked for in the first 1,500 characters of Markdown and kept only if matched word for word; details printed only in a footer or on page 2 outside a `document_details` table will still be missed.
+- **Only one real invoice layout tested.** Held-out real invoices from other suppliers have not been run yet.
 - **Changes within tolerance or errors that cancel out.** A change no larger than the tolerance (`0.01` per invoice line, `0.05` on invoice sums, 2 units on statements) or two errors that offset each other are not caught.
 - **Cleanly removed rows or columns.** Removing an invoice rounding row within `0.05`, removing the invoice total or balance due row when the remaining totals still form a valid sum chain, or removing a whole column or grand total row in a statement is not caught.
 - **Other invoice pricing and discount layouts.** Tax-inclusive line prices (where net plus tax does not rebuild the total), invoice-level discounts placed outside the gross-to-net chain, and multiple currencies are not handled; those invoices come out `unverified` or `low_confidence`, never `verified`.
@@ -251,7 +267,7 @@ What invoice and statement checking and the dashboard do **not** cover:
 - **GPU contention and force-kill.** Running `ingest parse` or a hand-started `llama-server` while the dashboard worker is running can exhaust GPU memory (the job then finishes as `unverified` with "model unavailable"). If the dashboard server is force-killed, `llama-server` may remain running and holding GPU memory.
 - **Approval is a label, not a control.** The dashboard has no sign-in, so it does not record who decided or when, keeps no history, and does not stop an invoice that needs review from being approved.
 - **Finance figures are only as good as the reading.** Dates, vendor names and currencies are not verified, the same invoice uploaded twice is counted twice, and a credit note is counted as the sign printed on it.
-- **Accuracy reports** measure table reading and statuses, not whether invoice fields such as vendor or PO number are right.
+- **Table-only accuracy reports** (datasets without ground-truth `fields`) measure table reading and statuses, not whether invoice fields such as vendor or PO number are right.
 
 ## Local models
 
@@ -265,9 +281,9 @@ This installs PaddleOCR-VL-1.6 and Qwen3.5 4B; add `--with-glm` for GLM-OCR, the
 
 ## Roadmap
 
-- Held-out invoice evaluation across multiple suppliers, plus direct LLM comparison
-- Read invoice number, date and PO number from ordinary page text as well as detail tables
+- Held-out real invoice evaluation across multiple suppliers, plus direct LLM comparison
 - Local vision-model fallback for failed pages and tables
+- End-to-end latency & SQLite finance query optimization
 - More statement checks: assets = liabilities + equity, empty-cell ratio, Docling confidence
 - Editing invoice results in the dashboard, and spotting duplicate uploads
 - An approval history with who decided and when
